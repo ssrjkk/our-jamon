@@ -292,8 +292,8 @@ test('POST /api/cart: чужой источник отбит, а накрутк�
 test('POST /api/orders: двадцать заказов в минуту с адреса, дальше отказ до конца окна', () => withSystem(async s => {
   const { POST } = s.load('app/api/orders/route.ts');
   const quote = await s.load('lib/checkout.ts').quoteCart([pack], 'pickup');
-  const payload = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost };
-  const request = (address) => s.request(payload, 'http://localhost:3302/api/orders', { 'x-forwarded-for': address });
+  const payload = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', idempotencyKey: crypto.randomUUID(), expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost };
+  const request = (address) => s.request({ ...payload, idempotencyKey: crypto.randomUUID() }, 'http://localhost:3302/api/orders', { 'x-forwarded-for': address });
   const statuses = [];
   for (let attempt = 0; attempt < 21; attempt += 1) statuses.push((await POST(request('203.0.113.20'))).status);
   assert.deepEqual(statuses.slice(0, 20), Array(20).fill(201), 'квота заказов за минуту меньше двадцати');
@@ -343,7 +343,7 @@ test('Журнал: сбой банка остаётся причиной в л�
     throw new Error('Unexpected external endpoint: ' + url);
   };
   const quote = await s.load('lib/checkout.ts').quoteCart([pack], 'pickup');
-  const payload = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost };
+  const payload = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', idempotencyKey: crypto.randomUUID(), expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost };
   let response;
   const lines = await captureServerLog(async () => {
     response = await s.load('app/api/orders/route.ts').POST(s.request(payload));
@@ -359,7 +359,7 @@ test('Журнал: 503 корзины и заказа из-за нерабоч�
   const cart = s.load('app/api/cart/route.ts');
   const orders = s.load('app/api/orders/route.ts');
   const quote = { itemsSum: 450, delivery: { cost: 0 } };
-  const payload = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost };
+  const payload = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', idempotencyKey: crypto.randomUUID(), expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost };
   let cartResponse;
   let orderResponse;
   const lines = await captureServerLog(async () => {

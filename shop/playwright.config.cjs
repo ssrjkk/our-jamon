@@ -87,7 +87,7 @@ module.exports = defineConfig({
         ORDERS_DB_PATH: dbPath, ORDERS_LEGACY_PATH: path.join(output, 'no-legacy-orders.json'),
         ONEC_API_URL: '', ONEC_TOKEN: '', TBANK_TERMINAL_KEY: '', TBANK_PASSWORD: '', TBANK_TAXATION: '', TBANK_VAT: '',
         DELIVERY_CDEK_RUB: '', DELIVERY_YANDEX_RUB: '', DELIVERY_DRIVEE_RUB: '', FREE_DELIVERY_FROM: '',
-        NEXT_TELEMETRY_DISABLED: '1',
+        TRUST_PROXY_HEADERS: '1', NEXT_TELEMETRY_DISABLED: '1',
       },
     },
     {

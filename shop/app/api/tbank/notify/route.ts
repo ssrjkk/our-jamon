@@ -1,16 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyTbankNotification } from '@/lib/tbank';
+import { fetchTbankPaymentState, verifyTbankNotification } from '@/lib/tbank';
 import { getOrder, mutateOrder } from '@/lib/orders';
 import { paymentIdsOf } from '@/lib/payment-registry';
 import { syncOrderToOneC } from '@/lib/onec';
 import { logServerNotice } from '@/lib/server-log';
+import { readFormRequest, readJsonRequest, RequestBodyTooLarge } from '@/lib/request-body';
 
 export async function POST(req: NextRequest) {
   let value: unknown;
-  if (req.headers.get('content-type')?.includes('application/json')) value = await req.json().catch(() => null);
-  else {
-    const form = await req.formData().catch(() => null);
-    value = form ? Object.fromEntries([...form.entries()].map(([key, entry]) => [key, String(entry)])) : null;
+  try {
+    value = req.headers.get('content-type')?.includes('application/json')
+      ? await readJsonRequest(req, 96 * 1024)
+      : await readFormRequest(req, 96 * 1024);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLarge) return NextResponse.json({ error: 'Invalid notification' }, { status: 413 });
+    throw error;
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return NextResponse.json({ error: 'Invalid notification' }, { status: 400 });
   const body = value as Record<string, unknown>;
@@ -37,6 +41,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Payment does not match order' }, { status: 409 });
   }
   const success = body.Success === true || body.Success === 'true';
+  const knownState = order.paymentStates?.[paymentId];
+  const terminalConflict = success && body.Status === 'CONFIRMED' && knownState && knownState !== 'pending' && knownState !== 'confirmed';
+  if (terminalConflict) {
+    const state = await fetchTbankPaymentState(paymentId);
+    if (!state.ok) {
+      await mutateOrder(order.id, (current) => {
+        current.paymentReviewRequired = true;
+        current.paymentReviewReason = `conflicting_confirmed_after_${knownState}`;
+      }, { allowReservationConflict: true });
+      logServerNotice('tbank-notify', `конфликт CONFIRMED после ${knownState}: платёж ${paymentId}, состояние банка недоступно`);
+      return new NextResponse('OK', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+    if (state.status !== 'CONFIRMED') {
+      logServerNotice('tbank-notify', `поздний CONFIRMED отклонён сверкой: платёж ${paymentId}, банк сообщает ${state.status || 'unknown'}`);
+      return new NextResponse('OK', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+  }
   let changed = false;
   const updated = await mutateOrder(order.id, (current) => {
     if (current.total !== order.total) return;
@@ -45,6 +66,8 @@ export async function POST(req: NextRequest) {
     if (success && body.Status === 'CONFIRMED') {
       if (previousState === 'refunded') return;
       current.paymentStates = { ...current.paymentStates, [paymentId]: 'confirmed' };
+      current.paymentReviewRequired = undefined;
+      current.paymentReviewReason = undefined;
       if (current.status === 'awaiting_payment') {
         current.status = 'paid';
         current.paymentError = false;
@@ -72,7 +95,7 @@ export async function POST(req: NextRequest) {
       current.sbpQrSvg = undefined;
       current.paymentError = terminalState !== 'cancelled';
     }
-  });
+  }, { allowReservationConflict: true });
   if (changed && updated) await syncOrderToOneC(updated);
   return new NextResponse('OK', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 }

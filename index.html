@@ -1512,22 +1512,11 @@ function loadPersistedState() {
     var parsed = JSON.parse(localStorage.getItem('nh_cart_v1') || '[]');
     if (Array.isArray(parsed)) state.cart = parsed.slice(0, 100).map(normaliseCartItem).filter(Boolean);
   } catch (e) { /* Некорректная корзина не мешает работе демо. */ }
-  try {
-    var parsedCust = JSON.parse(localStorage.getItem('nh_customer_v1') || '{}');
-    if (parsedCust && typeof parsedCust === 'object') {
-      Object.keys(state.customer).forEach(function (key) {
-        if (typeof parsedCust[key] === 'string') state.customer[key] = parsedCust[key].slice(0, 300);
-      });
-      if (!DELIVERY_NAMES[state.customer.deliveryId]) state.customer.deliveryId = 'cdek';
-      if (['Telegram', 'WhatsApp', 'SMS'].indexOf(state.customer.messenger) === -1) state.customer.messenger = 'Telegram';
-      if (/заглушка|\[|\(ПВЗ СДЭК\)/i.test(state.customer.cdekPvz)) state.customer.cdekPvz = '';
-    }
-  } catch (e) { /* Доступ к localStorage может быть ограничен. */ }
+  try { localStorage.removeItem('nh_customer_v1'); } catch (e) { /* localStorage может быть отключён */ }
 }
 function savePersistedState() {
   try {
     localStorage.setItem('nh_cart_v1', JSON.stringify(state.cart));
-    localStorage.setItem('nh_customer_v1', JSON.stringify(state.customer));
   } catch (e) { /* игнорируем ошибки квоты */ }
 }
 function findProduct(id) {
@@ -1828,7 +1817,7 @@ function keepActiveDeptVisible() {
 function renderDeptTabs(visible) {
   var el = document.getElementById('dept-tabs');
   if (!el.children.length) el.innerHTML = DEPT_ORDER.map(function (d) {
-    return '<button type="button" role="tab" id="tab-' + d.id + '" aria-controls="catalog-grid" data-dept="' + d.id + '">' + d.title + '<span class="dept-tab-count"></span></button>';
+    return '<button type="button" role="tab" id="tab-' + d.id + '" aria-controls="catalog-grid" data-dept="' + d.id + '">' + d.title + ' <span class="dept-tab-count"></span></button>';
   }).join('');
   el.querySelectorAll('button').forEach(function (b) {
     var d = DEPT_ORDER.find(function (dept) { return dept.id === b.dataset.dept; });
@@ -2041,7 +2030,7 @@ function addProductToCart(productId, triggerBtn) {
 }
 
 function addBulkPortion(product, weightG, pricePerKg, sourceRect) {
-  pushCartItem({
+  var added = pushCartItem({
     productId: product.id,
     title: product.title,
     mode: product.kind === 'piece' ? 'custom-cut' : 'bulk',
@@ -2051,6 +2040,7 @@ function addBulkPortion(product, weightG, pricePerKg, sourceRect) {
     requiresWeightCheck: true,
     pieceId1c: null
   });
+  if (!added) { cartAddFeedback(null, 'Товар не добавлен: достигнут лимит корзины или одинаковых упаковок.'); return false; }
   if (product.category === 'olives') {
     bounceOlivesInCard(product.id);
     if (sourceRect) flyTokenToCart(sourceRect, 'olive');
@@ -2385,11 +2375,11 @@ function renderStoryAction() {
       slot.innerHTML = '<button type="button" id="story-action-btn" class="story-action-btn tabular">Отрез ~' +
         weightG + '\u00A0г за ' + formatRub(price) + '</button>';
       document.getElementById('story-action-btn').addEventListener('click', function () {
-        pushCartItem({
+        if (!pushCartItem({
           productId: product.id, title: product.title, mode: 'custom-cut',
           label: 'Отрез под заказ ' + formatWeightLabel(weightG),
           price: price, weightG: weightG, requiresWeightCheck: true, pieceId1c: null
-        });
+        })) { cartAddFeedback(null, 'Товар не добавлен: достигнут лимит корзины или одинаковых упаковок.'); return; }
         renderCatalog();
         closeStory();
         openCart(document.getElementById('header-cart-btn'));
@@ -2930,10 +2920,10 @@ document.addEventListener('DOMContentLoaded', function () {
     var idx = parseInt(chip.getAttribute('data-addon-idx'), 10);
     if (!product || !product.packs[idx]) return;
     var pack = product.packs[idx];
-    pushCartItem({
+    if (!pushCartItem({
       productId: product.id, title: product.title, label: pack.label,
       price: pack.price, weightG: pack.weightG, requiresWeightCheck: false, pieceId1c: null
-    });
+    })) { cartAddFeedback(chip, 'Товар не добавлен: достигнут лимит корзины или одинаковых упаковок.'); return; }
     bounceOlivesInCard(product.id);
   });
 

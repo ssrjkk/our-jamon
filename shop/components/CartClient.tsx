@@ -46,8 +46,9 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
   const submitting = useRef(false);
   const currentKey = useRef('');
   const removedUid = useRef<string | null>(null);
-  const pendingFocus = useRef<'undo' | 'remove' | null>(null);
+  const pendingFocus = useRef<'undo' | 'remove' | 'clear' | null>(null);
   const undoButtonRef = useRef<HTMLButtonElement>(null);
+  const emptyLinkRef = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     if (pendingFocus.current === 'undo' && canUndoRemove) {
@@ -59,8 +60,11 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
       }
       pendingFocus.current = null;
       removedUid.current = null;
+    } else if (pendingFocus.current === 'clear' && count === 0) {
+      emptyLinkRef.current?.focus();
+      pendingFocus.current = null;
     }
-  }, [lines, canUndoRemove]);
+  }, [lines, canUndoRemove, count]);
 
   function handleRemove(uid: string) {
     removedUid.current = uid;
@@ -71,6 +75,11 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
   function handleUndo() {
     pendingFocus.current = 'remove';
     undoRemove();
+  }
+
+  function clearCart() {
+    pendingFocus.current = 'clear';
+    clear();
   }
 
   const items = useMemo<CartItemInput[]>(() => lines.map((line) => ({
@@ -96,6 +105,8 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
     setErrors({});
     if (!ready || lines.length === 0) return () => controller.abort();
     async function calculate() {
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 12000);
       try {
         const response = await fetch('/api/cart', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -108,8 +119,13 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
         }
         setQuoted({ key: quoteKey, quote: data.quote });
       } catch (error) {
-        if (controller.signal.aborted || currentKey.current !== quoteKey) return;
-        setQuoteError({ key: quoteKey, text: error instanceof Error ? error.message : 'Сеть недоступна. Повторите расчёт.' });
+        if (timedOut && currentKey.current === quoteKey) {
+          setQuoteError({ key: quoteKey, text: 'Расчёт не ответил за 12 секунд. Проверьте соединение и повторите.' });
+        } else if (!controller.signal.aborted && currentKey.current === quoteKey) {
+          setQuoteError({ key: quoteKey, text: error instanceof Error ? error.message : 'Сеть недоступна. Повторите расчёт.' });
+        }
+      } finally {
+        clearTimeout(timer);
       }
     }
     void calculate();
@@ -142,6 +158,8 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
     }
     const orderedLines = lines.map((line) => ({ ...line }));
     const submittedKey = quoteKey;
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${window.location.origin}:${quoteKey}`));
+    const idempotencyKey = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
     submitting.current = true;
     setBusy(true);
     try {
@@ -150,10 +168,11 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
         body: JSON.stringify({
           customer: { name: name.trim(), phone }, consent: true, deliveryId,
           deliveryAddress: deliveryId === 'pickup' ? '' : address.trim(), messenger, paymentMethod, items,
+          idempotencyKey,
           expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost,
         }),
       });
-      const data: QuoteResponse & { orderId?: string; accessToken?: string } = await response.json();
+      const data: QuoteResponse & { orderId?: string } = await response.json();
       if (!response.ok) {
         if (currentKey.current === submittedKey) {
           if (response.status === 409) {
@@ -168,11 +187,11 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
         }
         return;
       }
-      if (response.status !== 201 || !data.orderId || !data.accessToken) {
+      if (![200, 201].includes(response.status) || !data.orderId) {
         throw new Error('Ответ о заказе не получен. Свяжитесь с лавкой перед повторным оформлением.');
       }
       consumeLines(orderedLines);
-      router.push(`/order/${encodeURIComponent(data.orderId)}?token=${encodeURIComponent(data.accessToken)}`);
+      router.push(`/order/${encodeURIComponent(data.orderId)}`);
     } catch (error) {
       if (currentKey.current === submittedKey) {
         setFeedback({ key: submittedKey, text: error instanceof Error && error.message.startsWith('Ответ о заказе')
@@ -195,7 +214,7 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
           <p>Выберите кусок, нарезку или целую ногу в каталоге.</p>
           {notice && <p role="status">{notice}</p>}
           {canUndoRemove && <p className="cart-undo" role="status">Позиция удалена из корзины. <button type="button" className="cart-undo-btn" ref={undoButtonRef} onClick={handleUndo}>Вернуть</button></p>}
-          <Link href="/catalog" className="btn-primary">Выбрать деликатесы</Link>
+          <Link ref={emptyLinkRef} href="/catalog" className="btn-primary">Выбрать деликатесы</Link>
         </div>
       </main>
     );
@@ -246,7 +265,7 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
         </div>
         <div className="checkout-actions">
           <Link href="/catalog" className="btn-secondary">Добавить ещё</Link>
-          <button type="button" className="cart-remove-btn" disabled={busy} onClick={clear}>Очистить корзину</button>
+          <button type="button" className="cart-remove-btn" disabled={busy} onClick={clearCart}>Очистить корзину</button>
         </div>
         {quote && <p className="scenario-banner">{quote.needsConfirmation
           ? 'Сначала согласуем весовые позиции и стоимость доставки. Оплата — только после подтверждения итоговой суммы.'

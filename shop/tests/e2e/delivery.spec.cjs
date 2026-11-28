@@ -109,7 +109,7 @@ test('доставка: имя с кнопки доходит до заказа 
   const submit = page.getByRole('button', { name: 'Оформить демо-заказ', exact: true });
   await готовККлику(submit, 'оформление заказа с курьером');
   await submit.click();
-  await expect(page).toHaveURL(/\/order\/NH-[A-F0-9]+\?token=[a-f0-9]{32}/);
+  await expect(page).toHaveURL(/\/order\/NH-[A-F0-9]+$/);
   await expect(page.locator('.cart-item-row').first()).toBeVisible();
   expect((await page.locator('aside, main').allInnerTexts()).join('\n')).toContain(driveeName);
 

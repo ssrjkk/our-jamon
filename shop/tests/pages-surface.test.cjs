@@ -9,12 +9,12 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 
 const { root } = require('./helpers.cjs');
 const repo = path.join(root, '..');
-const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pages-artifact-')), 'demo-dist');
+fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
+const out = path.join(fs.mkdtempSync(path.join(root, 'test-results', 'pages-artifact-')), 'demo-dist');
 
 execFileSync(process.execPath, [path.join(root, 'scripts', 'build-pages-artifact.mjs')], {
   cwd: root,
@@ -68,6 +68,7 @@ test('демо закрыто от индексации в опубликова�
   for (const page of ['index.html', '404.html']) {
     assert.match(read(page), /<meta name="robots" content="noindex">/, `${page}: в артефакте нет noindex`);
   }
+  assert.match(read('404.html'), /<base href="\/our-jamon\/">/, 'вложенный 404 не должен ломать относительные ассеты');
   const rules = read('robots.txt').split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
   assert.ok(rules.includes('Disallow: /'), `robots.txt в артефакте не закрывает витрину: ${rules.join(' | ')}`);
 });

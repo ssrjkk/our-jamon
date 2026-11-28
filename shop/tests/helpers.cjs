@@ -9,10 +9,10 @@ const root = path.resolve(__dirname, '..');
 function createSystem(options = {}) {
   fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
   const dir = fs.mkdtempSync(path.join(root, 'test-results/unit-'));
-  const keys = ['SHOP_MODE', 'SHOP_URL', 'ORDERS_DB_PATH', 'ORDERS_LEGACY_PATH', 'ADMIN_PASSWORD', 'ADMIN_ALLOW_IPS', 'ADMIN_TOTP_SECRET', 'RESERVATION_TTL_HOURS', 'ONEC_API_URL', 'ONEC_TOKEN', 'TBANK_TERMINAL_KEY', 'TBANK_PASSWORD', 'TBANK_TAXATION', 'TBANK_VAT', 'FREE_DELIVERY_FROM', 'DELIVERY_CDEK_RUB', 'DELIVERY_YANDEX_RUB', 'DELIVERY_DRIVEE_RUB'];
+  const keys = ['SHOP_MODE', 'SHOP_URL', 'ORDERS_DB_PATH', 'ORDERS_LEGACY_PATH', 'ADMIN_PASSWORD', 'ADMIN_ALLOW_IPS', 'ADMIN_TOTP_SECRET', 'RESERVATION_TTL_HOURS', 'ONEC_API_URL', 'ONEC_TOKEN', 'ONEC_IMAGE_ORIGINS', 'TBANK_TERMINAL_KEY', 'TBANK_PASSWORD', 'TBANK_TAXATION', 'TBANK_VAT', 'FREE_DELIVERY_FROM', 'DELIVERY_CDEK_RUB', 'DELIVERY_YANDEX_RUB', 'DELIVERY_DRIVEE_RUB', 'TRUST_PROXY_HEADERS', 'PII_RETENTION_DAYS'];
   const previous = new Map(keys.map(key => [key, process.env[key]]));
   keys.forEach(key => delete process.env[key]);
-  Object.assign(process.env, { SHOP_MODE: 'demo', SHOP_URL: 'http://localhost:3302', ORDERS_DB_PATH: options.dbPath || path.join(dir, 'orders.sqlite'), ORDERS_LEGACY_PATH: path.join(dir, 'orders.json'), ...options.env });
+  Object.assign(process.env, { SHOP_MODE: 'demo', SHOP_URL: 'http://localhost:3302', ORDERS_DB_PATH: options.dbPath || path.join(dir, 'orders.sqlite'), ORDERS_LEGACY_PATH: path.join(dir, 'orders.json'), TRUST_PROXY_HEADERS: '1', ...options.env });
   if (options.legacy !== undefined) fs.writeFileSync(process.env.ORDERS_LEGACY_PATH, typeof options.legacy === 'string' ? options.legacy : JSON.stringify(options.legacy));
   const source = path.join(root, 'data/orders.json');
   const originalHash = fs.existsSync(source) ? crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex') : null;
@@ -30,6 +30,8 @@ function createSystem(options = {}) {
       this.cookies = { set: (name, value, settings) => this.cookieChanges.set(name, { value, settings }) };
     }
     static json(body, init) { return new Response(body, init); }
+    static next() { return new Response(null, { headers: new Headers() }); }
+    static redirect(url, status = 307) { return new Response(null, { status, headers: { location: String(url) } }); }
   }
   class Database extends sqlite.DatabaseSync {
     constructor(...args) { super(...args); connections.push(this); }
@@ -54,7 +56,10 @@ function createSystem(options = {}) {
   }
   return {
     dir, load, jar,
-    request: (body, url = 'http://localhost:3302/api/orders', headers = {}) => ({ json: async () => structuredClone(body), nextUrl: new URL(url), headers: new Headers({ 'content-type': 'application/json', ...headers }) }),
+    request: (body, url = 'http://localhost:3302/api/orders', headers = {}) => {
+      const text = body == null ? '' : JSON.stringify(body);
+      return { body: text ? new globalThis.Response(text).body : null, json: async () => structuredClone(body), nextUrl: new URL(url), headers: new Headers({ 'content-type': 'application/json', ...(text ? { 'content-length': String(Buffer.byteLength(text)) } : {}), ...headers }) };
+    },
     context: id => ({ params: Promise.resolve({ id }) }),
     applyCookies: response => response.cookieChanges.forEach((cookie, name) => jar.set(name, cookie.value)),
     cleanup() {

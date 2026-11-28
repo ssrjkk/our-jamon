@@ -56,9 +56,9 @@ export default function AdminClient() {
     setAudit([]);
   }, []);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async (signal?: AbortSignal, background = false) => {
     const request = ++requestId.current;
-    setLoading(true);
+    if (!background) setLoading(true);
     setError('');
     try {
       const response = await fetch('/api/orders', { cache: 'no-store', signal });
@@ -75,7 +75,7 @@ export default function AdminClient() {
       if (signal?.aborted || request !== requestId.current) return;
       setError('Заказы недоступны. Проверьте соединение и обновите список.');
     } finally {
-      if (!signal?.aborted && request === requestId.current) setLoading(false);
+      if (!signal?.aborted && request === requestId.current && !background) setLoading(false);
     }
   }, [forgetSession]);
 
@@ -93,7 +93,7 @@ export default function AdminClient() {
     if (!authed) return;
     const poll = () => {
       if (document.visibilityState !== 'visible' || loading || sessionPending.current || actionPending.current || busyId !== null) return;
-      void load();
+      void load(undefined, true);
     };
     const timer = setInterval(poll, 20000);
     const onVisible = () => { if (document.visibilityState === 'visible') poll(); };
@@ -255,7 +255,7 @@ export default function AdminClient() {
     setBusyId(order.id);
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/order/${encodeURIComponent(order.id)}?token=${encodeURIComponent(order.accessToken)}`);
-      setFeedback((previous) => ({ ...previous, [order.id]: { kind: 'success', text: 'Ссылка на заказ скопирована. Передайте её покупателю вручную; она открывает персональные сведения заказа.' } }));
+      setFeedback((previous) => ({ ...previous, [order.id]: { kind: 'success', text: 'Ссылка на заказ скопирована. Она действует 30 дней и открывает персональные сведения заказа.' } }));
     } catch {
       setFeedback((previous) => ({ ...previous, [order.id]: { kind: 'error', text: 'Браузер не разрешил копирование. Откройте страницу заказа и скопируйте адрес вручную.' } }));
     } finally {
@@ -321,7 +321,7 @@ export default function AdminClient() {
           const pendingWeights = order.items.some((item) => item.requiresWeightCheck && !item.weightConfirmed);
           const message = feedback[order.id];
           const errors = fieldErrors[order.id] ?? {};
-          const pageUrl = `/order/${encodeURIComponent(order.id)}?token=${encodeURIComponent(order.accessToken)}`;
+          const pageUrl = `/order/${encodeURIComponent(order.id)}`;
           return (
             <article key={order.id} className="bento-card admin-order-card" aria-labelledby={`admin-order-${order.id}`} aria-busy={busyId === order.id}>
               <header className="admin-order-header">
@@ -382,11 +382,16 @@ export default function AdminClient() {
               {operationRunning && <p className="form-status-box" role="status">{paymentOperation?.kind === 'refund' ? 'Выполняется возврат в Т-Банке. Не повторяйте операцию.' : 'Отправляется закрывающий чек. Не повторяйте операцию.'}</p>}
               {operationNeedsReview && <p className="form-status-box error" role="alert">{paymentOperation?.kind === 'refund' ? 'Результат возврата не подтверждён. Проверьте кабинет Т-Банка; заказ отменён только после возврата всех платежей.' : 'Результат отправки закрывающего чека не подтверждён. Проверьте кабинет Т-Банка перед повтором.'}</p>}
               {outstandingRefundIds.length > 0 && <p className="form-status-box error" role="alert">Банк подтвердил дополнительную оплату по ссылке {outstandingRefundIds.join(', ')}. Эти деньги нужно вернуть; заказ остаётся в текущем статусе до завершения возврата.</p>}
+              {order.paymentReviewRequired && <p className="form-status-box error" role="alert">Банк сообщил противоречивый статус платежа. Проверьте кабинет Т-Банка: {order.paymentReviewReason || 'требуется ручная сверка'}.</p>}
+              {order.reservationConflict && <p className="form-status-box error" role="alert">Оплата получена, но кусок уже занят другим заказом. Проверьте комплектацию вручную; оплата сохранена.</p>}
               {!closed && !canCancel && <p className="checkout-hint">У заказа есть банковский платёж. Сначала отмените его в кабинете банка и дождитесь подтверждения: локальная отмена и снятие резерва здесь недоступны.</p>}
               <div className="checkout-actions">
                 <a className="btn-secondary" href={pageUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Страница заказа</a>
                 <button type="button" className="btn-secondary" disabled={disabled} onClick={() => { void copyOrder(order); }}>Скопировать ссылку на заказ</button>
-                {order.status === 'awaiting_payment' && order.paymentMethod !== 'pay_on_pickup' && (order.paymentError || !order.paymentUrl) && <button type="button" className="btn-secondary" disabled={disabled || operationRunning} onClick={() => { void act(order.id, { action: 'retry-payment' }); }}>Повторить создание оплаты</button>}
+                {order.status === 'awaiting_payment' && order.paymentMethod !== 'pay_on_pickup' && (order.paymentError || !order.paymentUrl) && <button type="button" className="btn-secondary" disabled={disabled || operationRunning} onClick={() => {
+                  if ((order.paymentInitUncertain || order.paymentReviewRequired) && !window.confirm('Предыдущая платёжная операция требует ручной сверки. Сначала проверьте кабинет Т-Банка. Создать новую выдачу только если платежа нет?')) return;
+                  void act(order.id, { action: 'retry-payment', ...((order.paymentInitUncertain || order.paymentReviewRequired) ? { retryConfirmed: true } : {}) });
+                }}>Повторить создание оплаты</button>}
                 {!order.demo && (order.onecSyncError || !order.onecSyncedAt) && <button type="button" className="btn-secondary" disabled={disabled} onClick={() => { void act(order.id, { action: 'sync-onec' }); }}>Синхронизировать с 1С</button>}
                 {order.status === 'awaiting_payment' && order.paymentMethod === 'pay_on_pickup' && <button type="button" className="btn-primary" disabled={disabled} onClick={() => { void act(order.id, { action: 'mark-pickup-paid' }); }}>Оплачен при получении</button>}
                 {order.status === 'paid' && !order.closingReceiptSentAt && order.paymentMethod !== 'pay_on_pickup' && <button type="button" className="btn-secondary" disabled={disabled || operationRunning || (operationNeedsReview && paymentOperation?.kind !== 'closing_receipt')} onClick={() => {

@@ -105,6 +105,8 @@ export interface Order {
   sbpPayloadUrl?: string;
   sbpQrSvg?: string;
   closingReceiptSentAt?: string;
+  closingReceiptRequestId?: string;
+  closingReceiptExternalId?: string;
   paymentOperation?: PaymentOperation;
   paymentId?: string;
   paymentIds?: string[];
@@ -113,6 +115,17 @@ export interface Order {
   refundPaymentIds?: string[];
   refundedPaymentIds?: string[];
   paymentError?: boolean;
+  paymentInitUncertain?: boolean;
+  paymentReconcileId?: string;
+  paymentReconcileAt?: string;
+  paymentReconcileToken?: string;
+  paymentReviewRequired?: boolean;
+  paymentReviewReason?: string;
+  reservationConflict?: boolean;
+  accessTokenExpiresAt?: string;
+  returnTicketHash?: string;
+  returnTicketExpiresAt?: string;
+  piiAnonymizedAt?: string;
   paymentInitAt?: string;
   onecSyncedAt?: string;
   onecSyncError?: string;

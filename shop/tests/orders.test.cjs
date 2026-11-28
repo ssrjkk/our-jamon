@@ -15,7 +15,7 @@ const cut = { productId: 'nf-00000213', kind: 'custom', weightG: 300 };
 
 async function createOrder(s, items = [pack], deliveryId = 'pickup') {
   const quote = await s.load('lib/checkout.ts').quoteCart(items, deliveryId);
-  const response = await s.load('app/api/orders/route.ts').POST(s.request({ customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items, deliveryId, deliveryAddress: deliveryId === 'pickup' ? '' : 'Test-only address', messenger: 'SMS', expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost }));
+  const response = await s.load('app/api/orders/route.ts').POST(s.request({ customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items, deliveryId, deliveryAddress: deliveryId === 'pickup' ? '' : 'Test-only address', messenger: 'SMS', idempotencyKey: crypto.randomUUID(), expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost }));
   assert.equal(response.status, 201);
   return s.load('lib/orders.ts').getOrder(response.body.orderId);
 }
@@ -214,7 +214,7 @@ test('unknown delivery cost is not invented and is confirmed by the shop before 
 
 test('checkout validates customer data, consent and the accepted server quote', () => withSystem(async s => {
   const route = s.load('app/api/orders/route.ts');
-  const valid = { customer: { name: 'Test', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup' };
+  const valid = { customer: { name: 'Test', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', idempotencyKey: crypto.randomUUID() };
   for (const body of [null, { customer: { name: 1, phone: '+79991234567' } }, { ...valid, phone: undefined, customer: { name: 'Test', phone: '+7999123456789012345' } }, { ...valid, deliveryId: 'yandex' }, { ...valid, consent: false }, { ...valid, messenger: 'Carrier pigeon' }]) assert.equal((await route.POST(s.request(body))).status, 400);
   const response = await route.POST(s.request({ ...valid, expectedItemsSum: 1, expectedDeliveryCost: 0 }));
   assert.equal(response.status, 409);
@@ -227,7 +227,7 @@ test('checkout validates customer data, consent and the accepted server quote', 
 test('POST /api/orders: чужой источник отклоняется до записи заказа', () => withSystem(async s => {
   const { quoteCart } = s.load('lib/checkout.ts');
   const quote = await quoteCart([pack], 'pickup');
-  const body = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost };
+  const body = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', idempotencyKey: crypto.randomUUID(), expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost };
   const { POST } = s.load('app/api/orders/route.ts');
   for (const origin of ['https://foreign.example.test', 'http://localhost:3303']) {
     const denied = await POST(s.request(body, undefined, { origin }));
@@ -432,7 +432,7 @@ test('оплата по потерянной и по второй ссылке �
   await admin(s);
   const detailRoute = s.load('app/api/orders/[id]/route.ts');
   assert.equal((await detailRoute.PATCH(s.request({ action: 'cancel' }), s.context(order.id))).status, 409, 'заказ с живым осиротевшим платежом отменён локально: резерв снят, деньги останутся на счёте');
-  const retried = await detailRoute.PATCH(s.request({ action: 'retry-payment' }), s.context(order.id));
+  const retried = await detailRoute.PATCH(s.request({ action: 'retry-payment', retryConfirmed: true }), s.context(order.id));
   assert.equal(retried.status, 200);
   assert.equal(retried.body.order.paymentId, '777002');
   assert.deepEqual(retried.body.order.paymentIds, ['777001', '777002'], 'вторая выдача стёрла первую из реестра');

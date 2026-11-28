@@ -18,6 +18,7 @@ export interface PaymentResult {
   sbpQrSvg?: string;
   demo?: boolean;
   error?: string;
+  uncertain?: boolean;
 }
 
 export function tbankToken(body: Record<string, unknown>, password: string): string {
@@ -165,16 +166,16 @@ export async function fetchTbankSbpQr(paymentId: string): Promise<{ ok: boolean;
 
 export async function createTbankPayment(options: {
   orderId: string;
-  accessToken: string;
   amountRub: number;
   items: CartItemResolved[];
   description: string;
   customerPhone: string;
   baseUrl: string;
+  returnUrl?: string;
   paymentMethod?: PaymentMethod;
 }): Promise<PaymentResult> {
   if (!Number.isSafeInteger(options.amountRub) || options.amountRub <= 0 || !Number.isSafeInteger(options.amountRub * 100)) return { ok: false, error: 'invalid_amount' };
-  const statusUrl = `${options.baseUrl.replace(/\/$/, '')}/order/${encodeURIComponent(options.orderId)}?token=${options.accessToken}`;
+  const statusUrl = options.returnUrl || `${options.baseUrl.replace(/\/$/, '')}/order/${encodeURIComponent(options.orderId)}`;
   if (isDemoMode()) {
     const demoId = 'DEMO-' + crypto.randomUUID();
     if (options.paymentMethod === 'sbp') {
@@ -218,7 +219,7 @@ export async function createTbankPayment(options: {
       ? String((data as { PaymentId: string | number }).PaymentId).trim() : '';
     if (!response.ok || !data || typeof data !== 'object' || !('Success' in data) || data.Success !== true
       || !('PaymentURL' in data) || typeof data.PaymentURL !== 'string' || !/^https:\/\//.test(data.PaymentURL)
-      || !('PaymentId' in data) || !['string', 'number'].includes(typeof data.PaymentId)) return { ok: false, error: 'payment_unavailable', ...(reported ? { paymentId: reported } : {}) };
+      || !('PaymentId' in data) || !['string', 'number'].includes(typeof data.PaymentId)) return { ok: false, error: 'payment_unavailable', uncertain: true, ...(reported ? { paymentId: reported } : {}) };
     const paymentId = String(data.PaymentId);
     if (options.paymentMethod === 'sbp') {
       const qr = await fetchTbankSbpQr(paymentId);
@@ -227,7 +228,7 @@ export async function createTbankPayment(options: {
     return { ok: true, paymentUrl: data.PaymentURL, paymentId };
   } catch (error) {
     logServerError('tbank-init', error);
-    return { ok: false, error: 'payment_unavailable' };
+    return { ok: false, error: 'payment_unavailable', uncertain: true };
   }
 }
 
@@ -290,7 +291,8 @@ export async function sendTbankClosingReceipt(options: {
   items: CartItemResolved[];
   amountRub: number;
   markCodes?: Record<string, string[]>;
-}): Promise<{ ok: boolean; error?: string }> {
+  requestId?: string;
+}): Promise<{ ok: boolean; error?: string; externalId?: string }> {
   if (isDemoMode()) return { ok: true };
   const terminalKey = process.env.TBANK_TERMINAL_KEY;
   const password = process.env.TBANK_PASSWORD;
@@ -321,15 +323,17 @@ export async function sendTbankClosingReceipt(options: {
   try {
     const response = await fetch(TBANK_CLOSING_RECEIPT_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(options.requestId ? { 'Idempotency-Key': options.requestId } : {}) },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(10000),
     });
-    const data = (await response.json()) as { Success?: boolean; Message?: unknown };
+    const data = (await response.json()) as { Success?: boolean; Message?: unknown; ReceiptId?: unknown; ExternalId?: unknown };
     if (!response.ok || data.Success !== true) {
       return { ok: false, error: typeof data.Message === 'string' && data.Message ? data.Message.slice(0, 200) : 'closing_receipt_failed' };
     }
-    return { ok: true };
+    const externalId = typeof data.ReceiptId === 'string' || typeof data.ReceiptId === 'number' ? String(data.ReceiptId)
+      : typeof data.ExternalId === 'string' || typeof data.ExternalId === 'number' ? String(data.ExternalId) : undefined;
+    return { ok: true, ...(externalId ? { externalId } : {}) };
   } catch (error) {
     logServerError('tbank-closing-receipt', error);
     return { ok: false, error: 'closing_receipt_unavailable' };

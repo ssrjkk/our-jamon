@@ -10,6 +10,8 @@
     "build": "next build",
     "build:standalone": "next build && node scripts/pack-standalone.mjs && node scripts/verify-build.mjs",
     "start": "next start",
+    "sync:static": "node scripts/sync-static.mjs",
+    "backup:orders": "node scripts/backup-orders.mjs",
     "typecheck": "tsc --noEmit --incremental false",
     "test": "node --test tests/*.test.cjs",
     "test:e2e": "playwright test"

@@ -7,8 +7,18 @@
 
 import { NextResponse } from 'next/server';
 
+interface Hit {
+  at: number;
+}
+
 interface Bucket {
-  hits: number[];
+  hits: Hit[];
+}
+
+interface Verdict {
+  allowed: boolean;
+  retryAfterSeconds: number;
+  release?: () => void;
 }
 
 const buckets = new Map<string, Bucket>();
@@ -17,6 +27,7 @@ const buckets = new Map<string, Bucket>();
 const MAX_BUCKETS = 10000;
 
 export function clientAddress(headers: Headers): string | null {
+  if (process.env.TRUST_PROXY_HEADERS !== '1') return null;
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded) {
     const hops = forwarded.split(',').map((hop) => hop.trim()).filter(Boolean);
@@ -27,15 +38,24 @@ export function clientAddress(headers: Headers): string | null {
 }
 
 /** Отмечает обращение и забирает квоту. Логин зовёт hit() только при неверном пароле. */
-export function throttle(name: string, key: string, limit: number, windowMs: number, now = Date.now()): { allowed: boolean; retryAfterSeconds: number; hit: () => void } {
+export function throttle(name: string, key: string, limit: number, windowMs: number, now = Date.now(), reserve = true): Verdict {
   const id = `${name}:${key}`;
   const bucket = buckets.get(id) ?? createBucket(id, now, windowMs);
-  bucket.hits = bucket.hits.filter((at) => now - at < windowMs);
+  bucket.hits = bucket.hits.filter((hit) => now - hit.at < windowMs);
   if (bucket.hits.length >= limit) {
-    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((bucket.hits[0] + windowMs - now) / 1000)), hit: () => {} };
+    return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil((bucket.hits[0].at + windowMs - now) / 1000)) };
   }
-  const hits = bucket.hits;
-  return { allowed: true, retryAfterSeconds: 0, hit: () => { hits.push(now); } };
+  if (!reserve) return { allowed: true, retryAfterSeconds: 0 };
+  const hit: Hit = { at: now };
+  bucket.hits.push(hit);
+  return {
+    allowed: true,
+    retryAfterSeconds: 0,
+    release: () => {
+      const index = bucket.hits.indexOf(hit);
+      if (index >= 0) bucket.hits.splice(index, 1);
+    },
+  };
 }
 
 function createBucket(id: string, now: number, windowMs: number): Bucket {
@@ -50,10 +70,7 @@ export function guardAttempts(name: string, headers: Headers, limit: number, win
   const address = clientAddress(headers);
   if (!address) return null;
   const verdict = throttle(name, address, limit, windowMs);
-  if (verdict.allowed) {
-    verdict.hit();
-    return null;
-  }
+  if (verdict.allowed) return null;
   return NextResponse.json(
     { error: `Слишком много обращений. Повторите через ${verdict.retryAfterSeconds} с.` },
     { status: 429, headers: { 'Retry-After': String(verdict.retryAfterSeconds) } },
@@ -62,7 +79,7 @@ export function guardAttempts(name: string, headers: Headers, limit: number, win
 
 function evict(now: number, windowMs: number): void {
   for (const [id, bucket] of buckets) {
-    if (!bucket.hits.some((at) => now - at < windowMs)) buckets.delete(id);
+    if (!bucket.hits.some((hit) => now - hit.at < windowMs)) buckets.delete(id);
   }
   while (buckets.size >= MAX_BUCKETS) {
     const oldest = buckets.keys().next().value as string | undefined;

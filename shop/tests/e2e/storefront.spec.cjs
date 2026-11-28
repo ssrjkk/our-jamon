@@ -1,4 +1,5 @@
 const { test, expect, request: requestFactory } = require('@playwright/test');
+const assert = require('node:assert/strict');
 const AxeBuilder = require('@axe-core/playwright').default;
 const fs = require('node:fs');
 const path = require('node:path');
@@ -289,12 +290,16 @@ test('обе витрины ищут по прайсу и честно сооб�
   for (const surface of ['next', 'static']) {
     await openCatalog(page, surface);
     await fillSearch(page, surface, 'Каламата');
-    const expected = searchMatches('Каламата', surface === 'static');
+    const expected = searchMatches('Каламата', true);
     expect(expected.length).toBeGreaterThan(0);
     await expect(cardsOf(page)).toHaveCount(expected.length);
     for (const entry of expected) {
       await expect(page.locator(`.dept-section article[data-product-id="${entry.id}"],.dept-section article[data-preview-id="${entry.id}"]`)).toHaveCount(1);
     }
+    const coded = PRICED.find((entry) => entry.code);
+    expect(coded).toBeTruthy();
+    await fillSearch(page, surface, coded.code);
+    await expect(cardsOf(page)).toHaveCount(searchMatches(coded.code, true).length);
     await fillSearch(page, surface, 'хамон несуществующий');
     await expect(cardsOf(page)).toHaveCount(0);
     if (surface === 'next') {
@@ -431,7 +436,7 @@ test('оформление проверяет поля и выполняет д�
   await expectAmount(page.locator('.cart-total-sum'), packOf(PACK).price);
   await screenshot(page, info, 'cart');
   await submit.click();
-  await expect(page).toHaveURL(/\/order\/NH-[A-F0-9]+\?token=[a-f0-9]{32}/);
+  await expect(page).toHaveURL(/\/order\/NH-[A-F0-9]+$/);
   await expect(page.getByRole('heading', { name: /Заказ №/ })).toBeVisible();
   const payment = page.getByRole('button', { name: /демо-оплат|Оплатить.*демо/i });
   await expect(payment).toBeVisible();
@@ -439,6 +444,74 @@ test('оформление проверяет поля и выполняет д�
   await expect(page.getByRole('heading', { name: 'Демо-оплата подтверждена', exact: true })).toBeVisible();
   await expect(page.locator('[data-cart-badge]')).toHaveText('0');
   await noOverflow(page);
+});
+
+test('две вкладки оформляют один и тот же заказ по общему idempotency-key', async ({ page, context }) => {
+  await page.goto(`/product/${PACK}`);
+  await добавитьВКорзину(page);
+  const second = await context.newPage();
+  await second.goto('/cart');
+  await page.goto('/cart');
+  for (const tab of [page, second]) {
+    await tab.getByLabel('Ваше имя', { exact: true }).fill('Локальный тест');
+    await tab.getByLabel('Телефон', { exact: true }).fill('+79991234567');
+    await tab.locator('#checkout-consent').check();
+  }
+  const firstSubmit = page.getByRole('button', { name: 'Оформить демо-заказ', exact: true });
+  const secondSubmit = second.getByRole('button', { name: 'Оформить демо-заказ', exact: true });
+  await готовККлику(firstSubmit, 'первая вкладка');
+  await готовККлику(secondSubmit, 'вторая вкладка');
+  await Promise.all([firstSubmit.click(), secondSubmit.click()]);
+  await Promise.all([page.waitForURL(/\/order\/NH-[A-F0-9]+$/), second.waitForURL(/\/order\/NH-[A-F0-9]+$/)]);
+  assert.equal(new URL(page.url()).pathname, new URL(second.url()).pathname);
+  await second.close();
+});
+
+test('очистка корзины возвращает фокус на ссылку каталога', async ({ page }) => {
+  await page.goto(`/product/${PACK}`);
+  await добавитьВКорзину(page);
+  await page.goto('/cart');
+  await page.getByRole('button', { name: 'Очистить корзину', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Корзина пока пуста' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Выбрать деликатесы' })).toBeFocused();
+});
+
+test('зависший расчёт корзины получает таймаут и кнопку повтора', async ({ page }) => {
+  await page.clock.install();
+  await page.goto(`/product/${PACK}`);
+  await добавитьВКорзину(page);
+  await page.route('**/api/cart', () => {});
+  await page.goto('/cart');
+  await expect(page.getByText('Проверяем доступность и цены…')).toBeVisible();
+  await page.clock.fastForward(13000);
+  await expect(page.locator('.form-status-box.error').filter({ hasText: 'Расчёт не ответил за 12 секунд' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Повторить расчёт' })).toBeVisible();
+});
+
+test('фоновое обновление админки не блокирует ввод веса', async ({ page, request }) => {
+  const order = await createOrder(request, [{ productId: CUT, kind: 'custom', weightG: 300 }], 'cdek');
+  await page.clock.install();
+  await loginAdmin(page);
+  const card = page.locator('.admin-order-card').filter({ hasText: order.orderId });
+  const weight = card.getByLabel(/Фактический вес:/);
+  await weight.fill('400');
+  await page.clock.fastForward(21000);
+  await expect(weight).toBeEnabled();
+  await expect(weight).toHaveValue('400');
+});
+
+test('демо-предпросмотр не сохраняет контакты в localStorage', async ({ page }) => {
+  await page.goto(`${staticURL}/`);
+  await page.locator('#dept-tabs [data-dept="dept-olives"]').click();
+  await page.locator(`[data-action="add-to-cart"][data-product-id="${PACK}"]`).click();
+  await открытьСтатичнуюКорзину(page);
+  await page.getByRole('radio', { name: /Самовывоз/ }).check();
+  await page.locator('#customer-name').fill('Тестовый покупатель');
+  await page.locator('#customer-phone').fill('+79991234567');
+  await page.locator('#submit-order-btn').click();
+  await expect(page.locator('#cart-sheet')).toContainText('Демо-предпросмотр готов');
+  const stored = await page.evaluate(() => ({ customer: localStorage.getItem('nh_customer_v1'), cart: JSON.parse(localStorage.getItem('nh_cart_v1') || '[]') }));
+  assert.deepEqual(stored, { customer: null, cart: [] });
 });
 
 test('объёмная фасовка без граммов: ноль не печатается в корзине, заказе и админке', async ({ page, request }, info) => {
@@ -1033,7 +1106,7 @@ test('статическая витрина: разделы, фото лавки
 });
 
 test('истории обеих витрин ведут на рабочие разделы и добавляют товар прайса', async ({ page }) => {
-  // Кольца историй — только собственные снимки лавки: фото поставщика без зафиксированного разрешения не публикуются.
+  // Кольца историй — только собственные снимки лавки: фото поставщика вне явного git/allowlist не публикуются.
   for (const url of ['/', `${staticURL}/#catalog`]) {
     await page.goto(url);
     const rings = page.locator('.story-art img');

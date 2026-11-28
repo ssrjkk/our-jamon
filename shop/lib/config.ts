@@ -29,6 +29,15 @@ export function configuredAmount(name: string): number | null {
   return amount;
 }
 
+export function configuredOneCUrl(): URL | null {
+  const raw = process.env.ONEC_API_URL?.trim();
+  if (!raw) return null;
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error('ONEC_API_URL must be an absolute HTTPS URL'); }
+  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('ONEC_API_URL must be an absolute HTTPS URL without credentials');
+  return url;
+}
+
 // metadataBase, sitemap и robots печатают один адрес: переезд на домен — это одна
 // SHOP_URL, а не три fallback-строки, где пропущенная продолжает отдавать GitHub Pages.
 // Хвостовая косая черта срезается: иначе из «https://домен/» собирается «https://домен//catalog».
