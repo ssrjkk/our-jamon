@@ -446,7 +446,8 @@ test('оформление проверяет поля и выполняет д�
   await noOverflow(page);
 });
 
-test('две вкладки оформляют один и тот же заказ по общему idempotency-key', async ({ page, context }) => {
+test('две вкладки оформляют один и тот же заказ по общему idempotency-key', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop', 'серверная идемпотентность не зависит от viewport');
   await page.goto(`/product/${PACK}`);
   await добавитьВКорзину(page);
   const second = await context.newPage();
