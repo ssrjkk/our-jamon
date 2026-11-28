@@ -1,7 +1,7 @@
 import { Product, Category } from './types';
 import { weightPriceOf } from './price';
 import catalog from './catalog.json';
-import { isDemoMode } from './config';
+import { configuredOneCUrl, isDemoMode } from './config';
 
 // =========================================================================
 // Каталог лавки собран из прайса поставщика «Прайс 0711.xlsx» (выгрузка 1С).
@@ -210,14 +210,15 @@ export async function loadCatalog(): Promise<Catalog> {
 }
 
 async function fetchCatalog(): Promise<Catalog> {
-  const url = process.env.ONEC_API_URL?.trim();
+  let url: URL | null;
+  try { url = configuredOneCUrl(); } catch { return degrade('ONEC_API_URL должен быть абсолютным HTTPS-адресом без учётных данных'); }
   if (!url) {
     if (isDemoMode()) return { products: PRODUCTS, previews: PREVIEWS, origin: 'built-in', notice: null };
     // Живой режим без адреса 1С — это недонастроенная публикация, а не демо-прайс.
     return degrade('Интеграция 1С не настроена (ONEC_API_URL пуст)');
   }
   try {
-    const response = await fetch(url, {
+    const response = await fetch(url.toString(), {
       headers: process.env.ONEC_TOKEN ? { Authorization: `Bearer ${process.env.ONEC_TOKEN}` } : {},
       cache: 'no-store',
       signal: AbortSignal.timeout(10000),

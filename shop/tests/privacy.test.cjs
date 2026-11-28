@@ -38,7 +38,7 @@ test('все фото каталога входят в git в обеих вит�
   const paths = new Set(tracked);
   for (const entry of [...catalog.products, ...catalog.previews]) {
     if (!entry.image) continue;
-    assert.ok(!supplierImage.test(entry.image), `${entry.id}: фото поставщика без разрешения`);
+    assert.ok(!supplierImage.test(entry.image), `${entry.id}: фото поставщика не в git/allowlist`);
     for (const prefix of ['', 'shop/public/']) {
       assert.ok(paths.has(prefix + entry.image), `${entry.id}: ${prefix + entry.image} отсутствует в git`);
     }

@@ -1,14 +1,15 @@
-import { isDemoMode } from './config';
+import { configuredOneCUrl, isDemoMode } from './config';
 import { logServerError } from './server-log';
 import { mutateOrder } from './orders';
 import { Order } from './types';
 
 export async function pushOrderToOneC(order: Order): Promise<{ ok: boolean; demo?: boolean; error?: string }> {
   if (isDemoMode()) return { ok: true, demo: true };
-  const url = process.env.ONEC_API_URL;
+  let url: URL | null;
+  try { url = configuredOneCUrl(); } catch (error) { logServerError('onec-config', error); return { ok: false, error: 'one_c_invalid_url' }; }
   if (!url) return { ok: false, error: 'one_c_not_configured' };
   try {
-    const response = await fetch(`${url.replace(/\/$/, '')}/orders`, {
+    const response = await fetch(`${url.toString().replace(/\/$/, '')}/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(process.env.ONEC_TOKEN ? { Authorization: `Bearer ${process.env.ONEC_TOKEN}` } : {}) },
       // Оплатившим считается id из подписанного уведомления, а не только ведущая ссылка: заказ,
@@ -34,7 +35,7 @@ export async function syncOrderToOneC(order: Order): Promise<boolean> {
         current.onecSyncedAt = result.ok ? new Date().toISOString() : undefined;
         current.onecSyncError = result.error;
       }
-    });
+    }, { allowReservationConflict: true });
   }
   return result.ok;
 }

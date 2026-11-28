@@ -1,4 +1,5 @@
 const { expect } = require('@playwright/test');
+const crypto = require('node:crypto');
 
 // Пароль совпадает с ADMIN_PASSWORD в playwright.config.cjs: тесты всегда пишут его одним местом.
 const ADMIN_PASSWORD = 'test-only-admin-passphrase';
@@ -7,9 +8,13 @@ async function createOrder(api, items, deliveryId = 'pickup', paymentMethod = 'c
   const quoted = await api.post('/api/cart', { data: { items, deliveryId } });
   expect(quoted.status()).toBe(200);
   const { quote } = await quoted.json();
-  const created = await api.post('/api/orders', { data: { items, customer: { name: 'Локальный тест', phone: '+79991234567' }, consent: true, messenger: 'SMS', deliveryId, deliveryAddress: deliveryId === 'pickup' ? '' : 'Тестовый адрес', paymentMethod, expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost } });
+  const created = await api.post('/api/orders', { data: { items, customer: { name: 'Локальный тест', phone: '+79991234567' }, consent: true, messenger: 'SMS', deliveryId, deliveryAddress: deliveryId === 'pickup' ? '' : 'Тестовый адрес', paymentMethod, idempotencyKey: crypto.randomUUID(), expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost } });
   expect(created.status()).toBe(201);
-  return { ...await created.json(), quote };
+  const body = await created.json();
+  const cookie = created.headers()['set-cookie'] || '';
+  const match = cookie.match(new RegExp(`nh_order_${body.orderId}=([^;]+)`));
+  expect(match, 'checkout must set the order cookie').toBeTruthy();
+  return { ...body, accessToken: decodeURIComponent(match[1]), quote };
 }
 
 /** Панель заказов открывается только после входа; список приходит уже после гидратации. */

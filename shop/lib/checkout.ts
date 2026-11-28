@@ -1,9 +1,10 @@
+import crypto from 'node:crypto';
 import { isDemoMode } from './config';
 import { resolveDelivery } from './delivery';
 import { getProducts } from './products';
 import { getOrder, mutateOrder, OrderConflict, reservedPieceIds, resolveCart } from './orders';
-import { paymentIdsOf, paymentStateIsTerminal } from './payment-registry';
-import { createTbankPayment, fetchTbankSbpQr } from './tbank';
+import { activePaymentIdsOf, paymentIdsOf, paymentStateIsTerminal } from './payment-registry';
+import { createTbankPayment, fetchTbankPaymentState, fetchTbankSbpQr } from './tbank';
 import { CartQuote, Order } from './types';
 
 export class CheckoutError extends Error {
@@ -30,28 +31,111 @@ export async function quoteCart(items: unknown, deliveryId: unknown, address?: s
   };
 }
 
-export async function initializeOrderPayment(id: string, baseUrl: string): Promise<Order | undefined> {
+export async function initializeOrderPayment(id: string, baseUrl: string, retryConfirmed = false): Promise<Order | undefined> {
   let start = false;
+  let reconcilePaymentId: string | undefined;
+  let reconcileToken: string | undefined;
+  let uncertain = false;
   const attempt = new Date().toISOString();
+  const returnTicket = crypto.randomBytes(24).toString('hex');
+  const returnTicketHash = crypto.createHash('sha256').update(returnTicket).digest('hex');
   const pending = await mutateOrder(id, (order) => {
     if (order.demo !== isDemoMode()) throw new OrderConflict('Этот заказ создан в другом режиме магазина. Свяжитесь с лавкой.');
     if (order.paymentMethod === 'pay_on_pickup') return;
     if (order.status !== 'awaiting_payment' || order.total === null || order.delivery.cost === null
       || order.items.some((item) => item.requiresWeightCheck && !item.weightConfirmed)) throw new OrderConflict('Сначала нужно согласовать вес и доставку.');
-    if (order.paymentUrl && !order.paymentError && !(order.paymentId && paymentStateIsTerminal(order.paymentStates?.[order.paymentId]))) return;
+    const active = activePaymentIdsOf(order);
+    if (active.length) {
+      if (order.paymentUrl && !order.paymentError) return;
+      if (!retryConfirmed) {
+        const now = Date.now();
+        if (order.paymentReconcileId === active[0] && order.paymentReconcileAt && now - Date.parse(order.paymentReconcileAt) < 60000) {
+          throw new OrderConflict('Сверка платежа уже выполняется. Повторите чуть позже.');
+        }
+        reconcilePaymentId = active[0];
+        reconcileToken = crypto.randomUUID();
+        order.paymentReconcileId = reconcilePaymentId;
+        order.paymentReconcileAt = new Date(now).toISOString();
+        order.paymentReconcileToken = reconcileToken;
+        order.paymentError = true;
+        return;
+      }
+      order.paymentError = false;
+    }
+    if ((order.paymentInitUncertain || order.paymentReviewRequired) && !retryConfirmed) {
+      order.paymentError = true;
+      uncertain = true;
+      return;
+    }
     if (order.paymentInitAt && Date.now() - Date.parse(order.paymentInitAt) < 60000) throw new OrderConflict('Ссылка на оплату уже формируется. Повторите чуть позже.');
     order.paymentInitAt = attempt;
+    order.paymentInitUncertain = undefined;
+    order.paymentReviewRequired = undefined;
+    order.paymentReviewReason = undefined;
+    order.paymentReconcileId = undefined;
+    order.paymentReconcileAt = undefined;
+    order.paymentReconcileToken = undefined;
+    order.returnTicketHash = returnTicketHash;
+    order.returnTicketExpiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     start = true;
   });
-  if (!pending || !start) return pending;
+  if (!pending || uncertain) return pending;
+  if (reconcilePaymentId && reconcileToken) {
+    const state = await fetchTbankPaymentState(reconcilePaymentId);
+    let terminal = false;
+    let applied = false;
+    await mutateOrder(id, (order) => {
+      if (order.paymentReconcileId !== reconcilePaymentId || order.paymentReconcileToken !== reconcileToken) return;
+      applied = true;
+      order.paymentReconcileId = undefined;
+      order.paymentReconcileAt = undefined;
+      order.paymentReconcileToken = undefined;
+      if (state.ok && state.status === 'CONFIRMED') {
+        order.paymentStates = { ...order.paymentStates, [reconcilePaymentId!]: 'confirmed' };
+        order.paymentReviewRequired = undefined;
+        order.paymentReviewReason = undefined;
+        if (order.status === 'awaiting_payment') {
+          order.status = 'paid';
+          order.paidPaymentId = reconcilePaymentId;
+          order.paymentError = false;
+        }
+        return;
+      }
+      const next = state.ok ? state.status === 'REFUNDED' ? 'refunded'
+        : state.status === 'CANCELED' ? 'cancelled'
+        : state.status === 'REJECTED' ? 'rejected'
+        : state.status === 'DEADLINE_EXPIRED' ? 'expired'
+        : undefined : undefined;
+      if (!next) {
+        order.paymentError = true;
+        order.paymentReviewRequired = true;
+        order.paymentReviewReason = `payment_state_${state.status || 'unavailable'}`;
+        return;
+      }
+      terminal = true;
+      order.paymentStates = { ...order.paymentStates, [reconcilePaymentId!]: next };
+      order.paymentReviewRequired = undefined;
+      order.paymentReviewReason = undefined;
+      if (order.paymentId === reconcilePaymentId) {
+        order.paymentId = undefined;
+        order.paymentUrl = undefined;
+        order.sbpPayloadUrl = undefined;
+        order.sbpQrSvg = undefined;
+      }
+      order.paymentError = false;
+    }, { allowReservationConflict: true });
+    if (applied && terminal) return initializeOrderPayment(id, baseUrl, true);
+    return getOrder(id);
+  }
+  if (!start) return pending;
   const payment = await createTbankPayment({
     orderId: pending.id,
-    accessToken: pending.accessToken,
     amountRub: pending.total!,
     items: pending.items,
     description: `Заказ ${pending.id} · Наш Хамон`,
     customerPhone: pending.customer.phone,
     baseUrl,
+    returnUrl: `${baseUrl.replace(/\/$/, '')}/api/order-return?id=${encodeURIComponent(pending.id)}&ticket=${returnTicket}`,
     paymentMethod: pending.paymentMethod ?? 'card',
   });
   await mutateOrder(id, (order) => {
@@ -62,6 +146,7 @@ export async function initializeOrderPayment(id: string, baseUrl: string): Promi
     }
     if (order.paymentInitAt !== attempt) return;
     order.paymentInitAt = undefined;
+    order.paymentInitUncertain = payment.uncertain ? true : undefined;
     const terminal = payment.paymentId ? paymentStateIsTerminal(order.paymentStates?.[payment.paymentId]) : false;
     order.paymentError = !payment.ok || terminal;
     if (payment.ok && payment.paymentId && !terminal) {

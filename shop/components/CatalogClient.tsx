@@ -61,12 +61,12 @@ export default function CatalogClient({ products, previews, serverReservedPieceI
   }, []);
 
   const searched = useMemo(() => products.filter((product) => {
-    const haystack = normalize(`${product.title} ${product.description} ${CATEGORY_TITLES[product.category].title} ${product.agingMonths ?? ''}`);
+    const haystack = normalize(`${product.title} ${product.code} ${product.description} ${CATEGORY_TITLES[product.category].title} ${product.agingMonths ?? ''}`);
     return words.every((word) => haystack.includes(word));
   }), [products, words]);
   const matches = searched.filter((product) => agingMatches(product.agingMonths, aging));
   const searchedPreviews = useMemo(() => previews.filter((preview) => {
-    const haystack = normalize(`${preview.title} ${preview.description} ${CATEGORY_TITLES[preview.category].title} ${preview.agingMonths ?? ''}`);
+    const haystack = normalize(`${preview.title} ${preview.code} ${preview.description} ${CATEGORY_TITLES[preview.category].title} ${preview.agingMonths ?? ''}`);
     return words.every((word) => haystack.includes(word));
   }), [previews, words]);
   const previewMatches = searchedPreviews.filter((preview) => agingMatches(preview.agingMonths, aging));

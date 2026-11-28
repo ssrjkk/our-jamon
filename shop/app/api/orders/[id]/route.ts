@@ -8,6 +8,7 @@ import { weightPriceOf } from '@/lib/price';
 import { isDemoMode, requestOriginAllowed } from '@/lib/config';
 import { clientAddress, guardAttempts } from '@/lib/rate-limit';
 import { logServerError } from '@/lib/server-log';
+import { readJsonRequest, RequestBodyTooLarge } from '@/lib/request-body';
 import { syncOrderToOneC } from '@/lib/onec';
 import { cancelTbankPayment, fetchTbankPaymentState, sendTbankClosingReceipt } from '@/lib/tbank';
 import { adminIpAllowed, isAdmin } from '@/lib/admin';
@@ -75,7 +76,11 @@ export async function PATCH(req: NextRequest, { params }: Context) {
   if (!adminIpAllowed(ip)) return NextResponse.json({ error: 'Доступ с этого адреса запрещён.' }, { status: 403 });
   if (!await isAdmin()) return NextResponse.json({ error: 'Требуется авторизация администратора.' }, { status: 401 });
   const { id } = await params;
-  const body: unknown = await req.json().catch(() => null);
+  let body: unknown;
+  try { body = await readJsonRequest(req, 96 * 1024); } catch (error) {
+    if (error instanceof RequestBodyTooLarge) return NextResponse.json({ error: 'Запрос слишком большой' }, { status: 413 });
+    throw error;
+  }
   if (!body || typeof body !== 'object' || !('action' in body)) return NextResponse.json({ error: 'Некорректное действие.' }, { status: 400 });
   const existing = await getOrder(id);
   if (!existing) return NextResponse.json({ error: 'Заказ не найден.' }, { status: 404 });
@@ -107,16 +112,16 @@ export async function PATCH(req: NextRequest, { params }: Context) {
         if (order.delivery.cost === null) throw new CheckoutError('Сначала подтвердите стоимость доставки.');
         order.total = order.itemsSum + order.delivery.cost;
         order.status = 'awaiting_payment';
-      });
+      }, { audit: (current) => ({ action: 'confirm_order', ip, detail: `total=${current.total}` }) });
       const updated = confirmed?.paymentMethod === 'pay_on_pickup'
         ? confirmed
         : await initializeOrderPayment(id, process.env.SHOP_URL || req.nextUrl.origin) || confirmed;
-      recordAdminAudit('confirm_order', ip, id, `total=${updated?.total ?? 'null'}`);
       if (updated) await syncOrderToOneC(updated);
       return NextResponse.json({ order: updated });
     }
     if (body.action === 'retry-payment') {
-      const updated = await initializeOrderPayment(id, process.env.SHOP_URL || req.nextUrl.origin);
+      await mutateOrder(id, () => {}, { audit: { action: 'retry_payment_started', ip } });
+      const updated = await initializeOrderPayment(id, process.env.SHOP_URL || req.nextUrl.origin, retryConfirmedOf(body));
       recordAdminAudit('retry_payment', ip, id, updated?.paymentUrl ? 'ok' : 'error');
       return NextResponse.json({ order: updated });
     }
@@ -131,14 +136,13 @@ export async function PATCH(req: NextRequest, { params }: Context) {
         if (order.status === 'paid') return;
         if (order.status !== 'awaiting_payment') throw new OrderConflict('Сначала подтвердите вес и сумму заказа.');
         order.status = 'paid';
-      });
-      recordAdminAudit('mark_pickup_paid', ip, id);
+      }, { audit: { action: 'mark_pickup_paid', ip } });
       if (updated) await syncOrderToOneC(updated);
       return NextResponse.json({ order: updated });
     }
     if (body.action === 'refund-payment') {
       const retryConfirmed = retryConfirmedOf(body);
-      const claim = await claimPaymentOperation(id, 'refund', retryConfirmed);
+      const claim = await claimPaymentOperation(id, 'refund', retryConfirmed, undefined, Date.now(), { ip });
       if (claim.state === 'missing') return NextResponse.json({ error: 'Заказ не найден.' }, { status: 404 });
       if (claim.state === 'done') return NextResponse.json({ order: claim.order });
       if (claim.state === 'busy') throw new OrderConflict(`Возврат уже выполняется. Повторите через ${claim.retryAfterSeconds} с.`);
@@ -171,24 +175,21 @@ export async function PATCH(req: NextRequest, { params }: Context) {
         }
       }
       if (failure) {
-        await failPaymentOperation(id, operationId, failure);
-        recordAdminAudit('refund_payment', ip, id, `error:${failure}`);
+        await failPaymentOperation(id, operationId, failure, { ip });
         throw new CheckoutError('Банк не подтвердил полный возврат. Проверьте кабинет Т-Банка; заказ не отменён, повторную операцию нужно подтвердить отдельно.', 502);
       }
-      const updated = await completePaymentRefund(id, operationId);
+      const updated = await completePaymentRefund(id, operationId, { ip });
       if (!updated) {
-        await failPaymentOperation(id, operationId, 'refund_targets_changed');
-        recordAdminAudit('refund_payment', ip, id, 'error:refund_targets_changed');
+        await failPaymentOperation(id, operationId, 'refund_targets_changed', { ip });
         throw new CheckoutError('Возврат не завершён: список платежей изменился. Проверьте заказ и кабинет банка.', 409);
       }
-      recordAdminAudit('refund_payment', ip, id, 'ok');
       await syncOrderToOneC(updated);
       return NextResponse.json({ order: updated });
     }
     if (body.action === 'closing-receipt') {
       const retryConfirmed = retryConfirmedOf(body);
       const markCodes = markCodesOf(body, existing);
-      const claim = await claimPaymentOperation(id, 'closing_receipt', retryConfirmed, markCodes);
+      const claim = await claimPaymentOperation(id, 'closing_receipt', retryConfirmed, markCodes, Date.now(), { ip });
       if (claim.state === 'missing') return NextResponse.json({ error: 'Заказ не найден.' }, { status: 404 });
       if (claim.state === 'done') return NextResponse.json({ order: claim.order });
       if (claim.state === 'busy') throw new OrderConflict(`Чек уже отправляется. Повторите через ${claim.retryAfterSeconds} с.`);
@@ -205,23 +206,24 @@ export async function PATCH(req: NextRequest, { params }: Context) {
           items: claim.order.items,
           amountRub: claim.order.total!,
           markCodes: claim.order.paymentOperation?.markCodes,
+          requestId: claim.order.closingReceiptRequestId,
         });
       } catch (error) {
-        await failPaymentOperation(id, operationId, 'closing_receipt_unavailable');
+        await failPaymentOperation(id, operationId, 'closing_receipt_unavailable', { ip });
         throw error;
       }
       if (!res.ok) {
-        await failPaymentOperation(id, operationId, res.error || 'closing_receipt_failed');
-        recordAdminAudit('closing_receipt', ip, id, `error:${res.error || 'closing_receipt_failed'}`);
+        await failPaymentOperation(id, operationId, res.error || 'closing_receipt_failed', { ip });
         throw new CheckoutError(res.error || 'Не удалось отправить закрывающий чек ФФД 1.2.', 502);
       }
-      const updated = await completeClosingReceipt(id, operationId);
+      if (res.externalId) await mutateOrder(id, (current) => {
+        if (current.paymentOperation?.id === operationId) current.closingReceiptExternalId = res.externalId;
+      });
+      const updated = await completeClosingReceipt(id, operationId, { ip });
       if (!updated) {
-        await failPaymentOperation(id, operationId, 'closing_receipt_not_recorded');
-        recordAdminAudit('closing_receipt', ip, id, 'error:closing_receipt_not_recorded');
+        await failPaymentOperation(id, operationId, 'closing_receipt_not_recorded', { ip });
         throw new CheckoutError('Банк принял чек, но результат не записан. Проверьте кабинет Т-Банка перед повторной отправкой.', 409);
       }
-      recordAdminAudit('closing_receipt', ip, id, `paymentId=${paymentId}`);
       return NextResponse.json({ order: updated });
     }
     if (body.action === 'cancel') {
@@ -229,8 +231,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
         if (order.status === 'paid') throw new OrderConflict('Оплаченный заказ нельзя отменить здесь. Возврат выполняется через банк.');
         if (!order.demo && activePaymentIdsOf(order).length) throw new OrderConflict('Сначала отмените платёж в кабинете банка. До подтверждения банка резерв не снимается.');
         order.status = 'cancelled';
-      });
-      recordAdminAudit('cancel_order', ip, id);
+      }, { audit: { action: 'cancel_order', ip } });
       if (updated) await syncOrderToOneC(updated);
       return NextResponse.json({ order: updated });
     }
@@ -250,7 +251,11 @@ export async function POST(req: NextRequest, { params }: Context) {
   const origin = req.headers.get('origin');
   if (!requestOriginAllowed(origin, req.headers.get('host'), req.nextUrl.origin)) return NextResponse.json({ error: 'Недопустимый источник запроса.' }, { status: 403 });
   const { id } = await params;
-  const body: unknown = await req.json().catch(() => null);
+  let body: unknown;
+  try { body = await readJsonRequest(req, 96 * 1024); } catch (error) {
+    if (error instanceof RequestBodyTooLarge) return NextResponse.json({ error: 'Запрос слишком большой' }, { status: 413 });
+    throw error;
+  }
   if (!body || typeof body !== 'object' || !('action' in body)) return NextResponse.json({ error: 'Некорректное действие.' }, { status: 400 });
   const token = 'token' in body && typeof body.token === 'string' ? body.token : req.nextUrl.searchParams.get('token');
   const order = await getAuthorizedOrder(id, token, clientAddress(req.headers));

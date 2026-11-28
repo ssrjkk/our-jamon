@@ -33,7 +33,10 @@ Browser tests build and start the standalone production server with the test ori
 | `ORDERS_DB_PATH` | Persistent SQLite file; default `data/orders.sqlite` |
 | `ORDERS_LEGACY_PATH` | Optional legacy JSON to import; otherwise `orders.json` beside the database |
 | `RESERVATION_TTL_HOURS` | Whole hours an unpaid order holds a piece; default 24 |
-| `ONEC_API_URL`, `ONEC_TOKEN` | Live catalog endpoint and optional Bearer token |
+| `TRUST_PROXY_HEADERS` | Set to `1` only behind a proxy that overwrites `X-Forwarded-For`/`X-Real-IP`; default `0` |
+| `PII_RETENTION_DAYS` | Days before customer PII and consent IPs are anonymized; default 365, review with legal/accounting |
+| `ONEC_API_URL`, `ONEC_TOKEN` | Live catalog endpoint and optional Bearer token; HTTPS is required |
+| `ONEC_IMAGE_ORIGINS` | Optional comma-separated HTTPS origins allowed by CSP for catalog images |
 | `TBANK_TERMINAL_KEY`, `TBANK_PASSWORD` | Live acquiring credentials |
 | `TBANK_TAXATION`, `TBANK_VAT` | Actual fiscal settings agreed with the bank and seller |
 | `DELIVERY_CDEK_RUB`, `DELIVERY_YANDEX_RUB`, `DELIVERY_DRIVEE_RUB` | Approved fixed tariffs; empty means manager confirmation before payment |
@@ -49,9 +52,11 @@ A signed notification marks an order paid when the terminal signature verifies a
 
 Payment links are copied and passed to customers manually. Automatic messenger delivery and CDEK point booking are not implemented; the interface does not claim otherwise.
 
+Checkout requires a deterministic client idempotency key derived from the cart snapshot: two tabs or a lost response return the original order instead of creating another order or bank payment. The server binds the key to a canonical fingerprint of contacts, delivery, payment method and items and returns `409` if those parameters change. Order access uses an expiring 30-day token/cookie. Bank return URLs carry a one-time 60-minute return ticket, which sets the `SameSite=Lax` order cookie and is then consumed.
+
 ### Rate limiting and the reverse proxy
 
-`POST /api/cart` (60 requests/minute), `POST /api/orders` (20/minute) and `POST /api/admin/login` (10 failed passwords/15 minutes plus a shared 30/hour bucket) answer `429` with `Retry-After`. The bucket key is the address the proxy writes into `X-Forwarded-For`; a request without any proxy header has no known address and is not throttled, so several tabs or one NAT are never blocked together. That means the limits only exist when the proxy in front of the shop sets `X-Forwarded-For` (or `X-Real-IP`) to the real client — behind nginx, `proxy_set_header X-Forwarded-For $remote_addr;`. Only the last hop is counted: everything to its left is written by the client and cannot buy extra quota. The administrator login bucket is fed by failed attempts only, so a correct password never spends it.
+`POST /api/cart` (60 requests/minute), `POST /api/orders` (20/minute) and `POST /api/admin/login` (10 failed passwords/15 minutes plus a shared 30/hour bucket) answer `429` with `Retry-After`. Proxy headers are ignored unless `TRUST_PROXY_HEADERS=1`. Behind nginx use `proxy_set_header X-Forwarded-For $remote_addr;` so the client cannot spoof the last hop, and publish the container only on `127.0.0.1`. A request without any trusted proxy header has no known address and is not throttled, so several tabs or one NAT are never blocked together. The administrator login bucket is fed by failed attempts only, so a correct password never spends it.
 
 A piece held by an unpaid order returns to the storefront `RESERVATION_TTL_HOURS` after the last write to that order, not after the order was created: weight confirmation restarts the clock, a forgotten checkout releases the piece. Expired reservations are dropped on any read or write, so no separate cron process is needed. A paid order keeps its piece until it is cancelled.
 
@@ -65,11 +70,11 @@ Server-side refusals that the storefront must not explain (`503` from cart, orde
 
 ## Storage and deployment
 
-SQLite uses transactions, WAL and a unique piece reservation. An existing legacy JSON is imported once and remains untouched; invalid legacy data fails instead of resetting orders. Keep the SQLite file on a persistent local disk. Use SQLite's backup API, or stop the server before copying the database and WAL; do not copy a changing database independently. This deployment is for one host, not a stateless multi-region platform.
+SQLite uses transactions, WAL and a unique piece reservation. An existing legacy JSON is imported once without overwriting existing IDs; invalid legacy data fails instead of resetting orders. Keep the SQLite file on a persistent local disk. Create a consistent backup with `node scripts/backup-orders.mjs /path/to/backup.sqlite` (`VACUUM INTO`), store it off-host and test restoration. Customer PII and consent IPs are anonymized after `PII_RETENTION_DAYS` (default 365); confirm the period with legal/accounting. This deployment is for one host, not a stateless multi-region platform.
 
 ```bash
-docker build -t nash-hamon .
-docker run --env-file .env.local -p 3000:3000 -v nash-hamon-orders:/app/data nash-hamon
+docker build --build-arg SHOP_URL=https://<domain> -t nash-hamon:<sha> .
+docker run -d --name nash-hamon --restart unless-stopped -p 127.0.0.1:3000:3000 --env-file .env -v nash-hamon-data:/app/data nash-hamon:<sha>
 ```
 
 The image uses Node 24, runs as a non-root user and does not bundle order data or secrets. Do not enable live payments before validating the actual 1C contract, acquiring/fiscal settings, tariffs and seller's legal details.
@@ -78,7 +83,7 @@ The image uses Node 24, runs as a non-root user and does not bundle order data o
 
 Магазин по умолчанию работает в живом режиме: `SHOP_MODE=demo` нужно выставить явно, иначе лавка ждёт настоящую выгрузку 1С, реквизиты и настройки эквайринга. Для рабочего режима нужны реальные цены, согласованные тарифы и реквизиты продавца; секреты вводите локально, а не в переписке.
 
-Публичные ручки `POST /api/cart` (60 в минуту), `POST /api/orders` (20 в минуту) и вход администратора (10 неверных паролей за 15 минут плюс общий счётчик на 30 в час) отвечают `429` с `Retry-After`. Окно считается по адресу из `X-Forwarded-For` — берётся только последний адрес в цепочке, всё левее написала сама сторона, отправившая запрос. Без заголовка от прокси адрес неизвестен, и лимит не применяется: несколько вкладок одного покупателя или целый NAT не окажутся заблокированными. Значит лимиты работают только тогда, когда прокси перед магазином проставляет `X-Forwarded-For` (у nginx — `proxy_set_header X-Forwarded-For $remote_addr;`). Общий счётчик входа пополняется только неудачными попытками, поэтому верный пароль его не расходует.
+Публичные ручки `POST /api/cart` (60 в минуту), `POST /api/orders` (20 в минуту) и вход администратора (10 неверных паролей за 15 минут плюс общий счётчик на 30 в час) отвечают `429` с `Retry-After`. Заголовки прокси игнорируются, пока `TRUST_PROXY_HEADERS` не равен `1`. За nginx используйте `proxy_set_header X-Forwarded-For $remote_addr;` и публикуйте контейнер только на `127.0.0.1`. Без доверенного заголовка адрес неизвестен, поэтому несколько вкладок или NAT не блокируются. Общий счётчик входа пополняется только неудачными попытками.
 
 Кусок остаётся за неоплаченным заказом `RESERVATION_TTL_HOURS` часов, считая от последней записи в этот заказ: согласование веса даёт покупателю новое время, а забытый заказ освобождает полку сам, без отдельного планировщика. Просрочка снимается при любом обращении к базе. Оплаченный заказ удерживает кусок до отмены.
 

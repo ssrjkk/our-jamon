@@ -365,7 +365,11 @@ test('конфиг отдаёт CSP и HSTS в проде и не отдаёт C
     assert.equal(production.get('x-content-type-options'), 'nosniff');
     assert.equal(production.get('x-frame-options'), 'DENY');
     assert.match(production.get('strict-transport-security'), /^max-age=31536000/, 'HSTS короче года — страница переживает смену сертификата без политики');
-    const csp = production.get('content-security-policy');
+    assert.equal(production.has('content-security-policy'), false, 'CSP должна собираться proxy.ts из runtime env');
+
+    const { proxy } = system.load('proxy.ts');
+    process.env.NODE_ENV = 'production';
+    const csp = proxy({}).headers.get('content-security-policy');
     assert.ok(csp, 'в production нет Content-Security-Policy');
     for (const directive of ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data:", "font-src 'self' data:", "connect-src 'self'", "form-action 'self'",
@@ -375,9 +379,12 @@ test('конфиг отдаёт CSP и HSTS в проде и не отдаёт C
     assert.equal(csp.split('; ').length, 10, 'состав CSP изменился — сверьте с замером в браузере');
     assert.doesNotMatch(csp, /unsafe-eval/, 'eval в CSP открывает всю страницу любому встроенному скрипту');
     assert.doesNotMatch(csp, /\*|https?:\/\//, 'CSP разрешила чужой домен или источник-подстановку');
-    const development = await read('development');
-    assert.equal(development.has('content-security-policy'), false,
+    process.env.ONEC_IMAGE_ORIGINS = 'https://images.example.test';
+    assert.match(proxy({}).headers.get('content-security-policy'), /img-src 'self' data: https:\/\/images\.example\.test/);
+    process.env.NODE_ENV = 'development';
+    assert.equal(proxy({}).headers.has('content-security-policy'), false,
       'CSP в dev глушит HMR и eval-карты React: локальные проверки падают не из-за кода');
+    const development = await read('development');
     assert.equal(development.get('strict-transport-security'), production.get('strict-transport-security'),
       'базовые заголовки обязаны совпадать в обоих режимах');
   } finally {

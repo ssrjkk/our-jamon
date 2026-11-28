@@ -66,7 +66,7 @@ if (проверено < 5) {
 if (problems.length) {
   console.error(`Сборка печатает не тот адрес (${problems.length} проблем):\n  ${problems.join('\n  ')}`);
   console.error(`Пересобери с боевым адресом: SHOP_URL=https://<домен> npm run build:standalone`);
-  console.error(`Для образа: docker build --build-arg SHOP_URL=https://<домен> -t hamonshop .`);
+  console.error(`Для образа: docker build --build-arg SHOP_URL=https://<домен> -t nash-hamon .`);
   process.exit(1);
 }
 

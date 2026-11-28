@@ -16,7 +16,7 @@ for (const dir of ['app', 'lib', 'components']) {
     if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name)) файлы.push(path.join(entry.parentPath, entry.name));
   }
 }
-файлы.push(path.join(root, 'next.config.ts'));
+файлы.push(path.join(root, 'next.config.ts'), path.join(root, 'proxy.ts'));
 const источники = new Map(файлы.filter(fs.existsSync).map((f) => [path.relative(root, f), fs.readFileSync(f, 'utf8')]));
 
 // Ключи, которые выставляет рантайм или Dockerfile, а не заказчик.

@@ -10,6 +10,17 @@ import { weightPriceOf, CUT_WEIGHT_MIN_G, CUT_WEIGHT_MAX_G, CUT_RANGE } from './
 
 export class OrderConflict extends Error {}
 
+export interface OrderMutationOptions {
+  allowReservationConflict?: boolean;
+  audit?: { action: string; ip: string | null; detail?: string } | ((order: Order) => { action: string; ip: string | null; detail?: string } | undefined);
+}
+
+export interface SaveOrderOptions {
+  idempotencyKey?: string;
+  fingerprint?: string;
+  consent?: { ip: string | null; version?: string };
+}
+
 // Бросок ссылки на оплату не должен навечно убирать кусок с витрины: резерв живёт
 // RESERVATION_TTL_HOURS с последней записи заказа, поэтому согласование веса хозяином
 // обнуляет часы, а забытый заказ освобождает кусок сам. Оплаченный заказ держит кусок:
@@ -18,6 +29,16 @@ export class OrderConflict extends Error {}
 const RESERVATION_TTL_DEFAULT_HOURS = 24;
 const ADMIN_AUDIT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 const ADMIN_AUDIT_MAX_ROWS = 10000;
+const ORDER_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const PII_RETENTION_DEFAULT_DAYS = 365;
+
+function positiveDays(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const days = Number(raw);
+  if (!Number.isSafeInteger(days) || days <= 0) throw new Error(`${name} must be a positive whole number of days`);
+  return days;
+}
 
 function reservationTtlMs(): number {
   const raw = process.env.RESERVATION_TTL_HOURS?.trim();
@@ -29,17 +50,24 @@ function reservationTtlMs(): number {
 
 let database: DatabaseSync | undefined;
 
-function persist(db: DatabaseSync, order: Order): void {
-  db.prepare('INSERT INTO orders (id, created_at, payload) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload')
-    .run(order.id, order.createdAt, JSON.stringify(order));
+function persist(db: DatabaseSync, order: Order, allowReservationConflict = false): void {
+  const write = db.prepare('INSERT INTO orders (id, created_at, payload) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET payload = excluded.payload');
+  write.run(order.id, order.createdAt, JSON.stringify(order));
   db.prepare('DELETE FROM reservations WHERE order_id = ?').run(order.id);
   if (order.status !== 'cancelled') {
-    const reserve = db.prepare('INSERT INTO reservations (piece_id, order_id, reserved_at) VALUES (?, ?, ?)');
-    // Штамп ставится при каждой пересохранённой транзакции: часы резерва отсчитываются
-    // от последнего дела с заказом, а не от его появления.
+    const reserve = db.prepare('INSERT OR IGNORE INTO reservations (piece_id, order_id, reserved_at) VALUES (?, ?, ?)');
     const reservedAt = new Date().toISOString();
+    let conflict = false;
     for (const item of order.items) {
-      if (item.pieceId1c) reserve.run(item.pieceId1c, order.id, reservedAt);
+      if (!item.pieceId1c) continue;
+      const result = reserve.run(item.pieceId1c, order.id, reservedAt);
+      if (Number(result.changes) === 1) continue;
+      if (!allowReservationConflict) throw new OrderConflict('Этот кусок уже зарезервирован. Выберите другой.');
+      conflict = true;
+    }
+    if (conflict) {
+      order.reservationConflict = true;
+      write.run(order.id, order.createdAt, JSON.stringify(order));
     }
   }
 }
@@ -50,10 +78,23 @@ function releaseExpiredReservations(db: DatabaseSync, now = Date.now()): void {
     .run(new Date(now - reservationTtlMs()).toISOString());
 }
 
+function purgeExpiredPii(db: DatabaseSync, now = Date.now()): void {
+  const days = positiveDays('PII_RETENTION_DAYS', PII_RETENTION_DEFAULT_DAYS);
+  const cutoff = new Date(now - days * 86400000).toISOString();
+  db.prepare(`UPDATE orders SET payload = json_set(payload,
+    '$.customer.name', '[удалено]', '$.customer.phone', '[удалено]',
+    '$.delivery.address', '[удалено]', '$.piiAnonymizedAt', ?)
+    WHERE created_at < ? AND json_extract(payload, '$.piiAnonymizedAt') IS NULL`)
+    .run(cutoff, cutoff);
+  db.prepare("UPDATE consent_log SET ip = 'deleted' WHERE ts < ? AND ip <> 'deleted'").run(cutoff);
+  db.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').run(cutoff);
+}
+
 function transaction<T>(db: DatabaseSync, action: () => T): T {
   db.exec('BEGIN IMMEDIATE');
   try {
     releaseExpiredReservations(db);
+    purgeExpiredPii(db);
     const result = action();
     db.exec('COMMIT');
     return result;
@@ -70,10 +111,19 @@ function migrateLegacy(db: DatabaseSync, filename: string): void {
   if (!fs.existsSync(/* turbopackIgnore: true */ filename)) return;
   const legacy: unknown = JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ filename, 'utf8'));
   if (!Array.isArray(legacy)) throw new Error('Legacy order storage is not an array');
+  const existing = new Set(db.prepare('SELECT id FROM orders').all().map((row) => String(row.id)));
   for (const value of legacy) {
-    if (!value || typeof value !== 'object' || typeof value.id !== 'string' || typeof value.createdAt !== 'string'
-      || !value.customer || typeof value.customer.name !== 'string' || typeof value.customer.phone !== 'string'
-      || !value.delivery || !Array.isArray(value.items) || !value.items.length) {
+    if (!value || typeof value !== 'object' || typeof value.id !== 'string') {
+      throw new Error('Legacy order storage contains an invalid order');
+    }
+    if (existing.has(value.id)) continue;
+    if (typeof value.createdAt !== 'string' || !Number.isFinite(Date.parse(value.createdAt))
+      || !value.customer || typeof value.customer.name !== 'string' || !value.customer.name.trim()
+      || typeof value.customer.phone !== 'string' || !value.customer.phone.trim()
+      || !value.delivery || typeof value.delivery.id !== 'string' || typeof value.delivery.name !== 'string'
+      || !(value.delivery.cost === null || Number.isSafeInteger(value.delivery.cost))
+      || !Array.isArray(value.items) || !value.items.length
+      || !Number.isSafeInteger(value.itemsSum) || !(value.total === null || Number.isSafeInteger(value.total))) {
       throw new Error('Legacy order storage contains an invalid order');
     }
     const status = value.status === 'awaiting_weight' ? 'awaiting_confirmation' : value.status;
@@ -88,6 +138,11 @@ function migrateLegacy(db: DatabaseSync, filename: string): void {
       demo: value.demo ?? /^(MOCK|DEMO|TEST)-/.test(value.paymentId || ''),
       delivery: { ...value.delivery, baseCost: value.delivery.baseCost ?? value.delivery.cost, freeFrom: value.delivery.freeFrom ?? null },
       items: value.items.map((item: CartItemResolved) => {
+        if (!item || typeof item !== 'object' || typeof item.productId !== 'string' || typeof item.label !== 'string'
+          || !Number.isSafeInteger(item.price) || item.price < 0 || !Number.isSafeInteger(item.weightG) || item.weightG < 0
+          || !Number.isSafeInteger(item.qty) || item.qty < 1) {
+          throw new Error('Legacy order storage contains an invalid item');
+        }
         const product = PRODUCTS.find((candidate) => candidate.id === item.productId);
         const fixed = product?.pieces[0]?.price !== undefined;
         const rate = !item.requiresWeightCheck || fixed ? null
@@ -98,7 +153,9 @@ function migrateLegacy(db: DatabaseSync, filename: string): void {
         return { ...item, pricePerKg: item.pricePerKg === undefined ? rate ?? null : item.pricePerKg, weightConfirmed: item.weightConfirmed ?? (!item.requiresWeightCheck || status === 'awaiting_payment' || status === 'paid') };
       }),
     };
+    if (existing.has(order.id)) continue;
     persist(db, order);
+    existing.add(order.id);
   }
 }
 
@@ -110,7 +167,7 @@ function getDatabase(): DatabaseSync {
   const db = new DatabaseSync(filename);
   try {
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-    db.exec('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))); CREATE TABLE IF NOT EXISTS reservations (piece_id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE, reserved_at TEXT NOT NULL DEFAULT \'\'); CREATE INDEX IF NOT EXISTS orders_created_at ON orders(created_at DESC); CREATE TABLE IF NOT EXISTS admin_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, action TEXT NOT NULL, order_id TEXT, detail TEXT, ip TEXT NOT NULL); CREATE INDEX IF NOT EXISTS admin_audit_ts ON admin_audit_log(id DESC); CREATE TABLE IF NOT EXISTS consent_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, order_id TEXT NOT NULL, consent_version TEXT NOT NULL, ip TEXT NOT NULL); CREATE TABLE IF NOT EXISTS admin_totp_state (id INTEGER PRIMARY KEY CHECK (id = 1), last_used_step INTEGER NOT NULL DEFAULT 0); INSERT OR IGNORE INTO admin_totp_state (id, last_used_step) VALUES (1, 0);');
+    db.exec('CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))); CREATE TABLE IF NOT EXISTS reservations (piece_id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE, reserved_at TEXT NOT NULL DEFAULT \'\'); CREATE INDEX IF NOT EXISTS orders_created_at ON orders(created_at DESC); CREATE TABLE IF NOT EXISTS admin_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, action TEXT NOT NULL, order_id TEXT, detail TEXT, ip TEXT NOT NULL); CREATE INDEX IF NOT EXISTS admin_audit_ts ON admin_audit_log(id DESC); CREATE TABLE IF NOT EXISTS consent_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, order_id TEXT NOT NULL, consent_version TEXT NOT NULL, ip TEXT NOT NULL); CREATE TABLE IF NOT EXISTS order_idempotency (key TEXT PRIMARY KEY, order_id TEXT NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE, created_at TEXT NOT NULL, fingerprint TEXT); CREATE INDEX IF NOT EXISTS order_idempotency_created ON order_idempotency(created_at); CREATE TABLE IF NOT EXISTS admin_sessions (jti TEXT PRIMARY KEY, expires_at TEXT NOT NULL); CREATE INDEX IF NOT EXISTS admin_sessions_expires ON admin_sessions(expires_at); CREATE TABLE IF NOT EXISTS admin_totp_state (id INTEGER PRIMARY KEY CHECK (id = 1), last_used_step INTEGER NOT NULL DEFAULT 0); INSERT OR IGNORE INTO admin_totp_state (id, last_used_step) VALUES (1, 0);');
     // База, поднятая до срока резерва, колонки не имеет: без штампа просрочку считать
     // нечем, поэтому старые строки получают время появления заказа и доживают свой срок.
     const columns = db.prepare('PRAGMA table_info(reservations)').all().map((row) => String(row.name));
@@ -118,6 +175,8 @@ function getDatabase(): DatabaseSync {
       db.exec('ALTER TABLE reservations ADD COLUMN reserved_at TEXT NOT NULL DEFAULT \'\'');
       db.exec('UPDATE reservations SET reserved_at = (SELECT created_at FROM orders WHERE orders.id = reservations.order_id) WHERE reserved_at = \'\'');
     }
+    const idempotencyColumns = db.prepare('PRAGMA table_info(order_idempotency)').all().map((row) => String(row.name));
+    if (!idempotencyColumns.includes('fingerprint')) db.exec('ALTER TABLE order_idempotency ADD COLUMN fingerprint TEXT');
     const version = db.prepare('PRAGMA user_version').get() as { user_version: number };
     if (version.user_version === 0) {
       // The JSON source stays untouched; the schema version prevents a second import.
@@ -147,23 +206,50 @@ export async function getOrder(id: string): Promise<Order | undefined> {
   return row ? JSON.parse(String(row.payload)) as Order : undefined;
 }
 
+export async function findOrderByIdempotencyKey(key: string, fingerprint?: string): Promise<Order | undefined> {
+  const row = getDatabase().prepare('SELECT order_id, fingerprint FROM order_idempotency WHERE key = ?').get(key) as { order_id: string; fingerprint: string | null } | undefined;
+  if (!row) return undefined;
+  if (row.fingerprint && fingerprint && row.fingerprint !== fingerprint) throw new OrderConflict('Параметры заказа изменились. Проверьте корзину и контакты перед повторной отправкой.');
+  const order = getDatabase().prepare('SELECT payload FROM orders WHERE id = ?').get(row.order_id);
+  return order ? JSON.parse(String(order.payload)) as Order : undefined;
+}
+
 export async function saveOrder(order: Order): Promise<Order> {
+  return (await saveOrderWithOptions(order)).order;
+}
+
+export async function saveOrderWithOptions(order: Order, options: SaveOrderOptions = {}): Promise<{ order: Order; replayed: boolean }> {
   const db = getDatabase();
   return transaction(db, () => {
+    if (options.idempotencyKey) {
+      const existing = db.prepare('SELECT order_id, fingerprint FROM order_idempotency WHERE key = ?').get(options.idempotencyKey) as { order_id: string; fingerprint: string | null } | undefined;
+      if (existing) {
+        if (existing.fingerprint && options.fingerprint && existing.fingerprint !== options.fingerprint) {
+          throw new OrderConflict('Параметры заказа изменились. Проверьте корзину и контакты перед повторной отправкой.');
+        }
+        const row = db.prepare('SELECT payload FROM orders WHERE id = ?').get(existing.order_id);
+        if (row) return { order: JSON.parse(String(row.payload)) as Order, replayed: true };
+      }
+    }
     while (db.prepare('SELECT id FROM orders WHERE id = ?').get(order.id)) order.id = generateOrderId();
+    if (!order.accessTokenExpiresAt) order.accessTokenExpiresAt = new Date(Date.parse(order.createdAt) + ORDER_TOKEN_TTL_MS).toISOString();
     persist(db, order);
-    return order;
+    if (options.idempotencyKey) db.prepare('INSERT INTO order_idempotency (key, order_id, created_at, fingerprint) VALUES (?, ?, ?, ?)').run(options.idempotencyKey, order.id, order.createdAt, options.fingerprint ?? null);
+    if (options.consent) insertOrderConsent(db, order.id, options.consent.ip, options.consent.version);
+    return { order, replayed: false };
   });
 }
 
-export async function mutateOrder(id: string, action: (order: Order) => void): Promise<Order | undefined> {
+export async function mutateOrder(id: string, action: (order: Order) => void, options: OrderMutationOptions = {}): Promise<Order | undefined> {
   const db = getDatabase();
   return transaction(db, () => {
     const row = db.prepare('SELECT payload FROM orders WHERE id = ?').get(id);
     if (!row) return undefined;
     const order = JSON.parse(String(row.payload)) as Order;
     action(order);
-    persist(db, order);
+    const audit = typeof options.audit === 'function' ? options.audit(order) : options.audit;
+    if (audit) insertAdminAudit(db, audit.action, audit.ip, id, audit.detail);
+    persist(db, order, options.allowReservationConflict);
     return order;
   });
 }
@@ -184,7 +270,16 @@ export async function reservedPieceIds(): Promise<Set<string>> {
 // база не читается»: путь к файлу и текст ошибки остаются в журнале сервера.
 export function databaseHealth(): boolean {
   try {
-    getDatabase().prepare('SELECT 1 FROM orders LIMIT 1').get();
+    const db = getDatabase();
+    const check = db.prepare('PRAGMA quick_check').get() as { quick_check: string };
+    if (check.quick_check !== 'ok') return false;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec('CREATE TABLE IF NOT EXISTS health_write_canary (id INTEGER PRIMARY KEY, checked_at TEXT NOT NULL)');
+      db.prepare('INSERT INTO health_write_canary (id, checked_at) VALUES (1, ?)').run(new Date().toISOString());
+    } finally {
+      db.exec('ROLLBACK');
+    }
     return true;
   } catch (error) {
     logServerError('orders-db', error);
@@ -294,16 +389,20 @@ export function orderStatusRu(status: OrderStatus): string {
   return { awaiting_confirmation: 'Согласуем заказ', awaiting_payment: 'Ожидает оплаты', paid: 'Оплачен', cancelled: 'Отменён' }[status];
 }
 
+function insertAdminAudit(db: DatabaseSync, action: string, ip: string | null, orderId: string | null = null, detail: string | null = null): void {
+  db.prepare('INSERT INTO admin_audit_log (ts, action, order_id, detail, ip) VALUES (?, ?, ?, ?, ?)')
+    .run(new Date().toISOString(), action, orderId, detail ? detail.slice(0, 500) : null, ip || 'unknown');
+  db.prepare('DELETE FROM admin_audit_log WHERE ts < ?').run(new Date(Date.now() - ADMIN_AUDIT_RETENTION_MS).toISOString());
+  db.prepare('DELETE FROM admin_audit_log WHERE id NOT IN (SELECT id FROM admin_audit_log ORDER BY id DESC LIMIT ?)').run(ADMIN_AUDIT_MAX_ROWS);
+}
+
+function insertOrderConsent(db: DatabaseSync, orderId: string, ip: string | null, consentVersion = '2026-11-v1'): void {
+  db.prepare('INSERT INTO consent_log (ts, order_id, consent_version, ip) VALUES (?, ?, ?, ?)')
+    .run(new Date().toISOString(), orderId, consentVersion, ip || 'unknown');
+}
+
 export function recordAdminAudit(action: string, ip: string | null, orderId: string | null = null, detail: string | null = null): void {
-  try {
-    const db = getDatabase();
-    db.prepare('INSERT INTO admin_audit_log (ts, action, order_id, detail, ip) VALUES (?, ?, ?, ?, ?)')
-      .run(new Date().toISOString(), action, orderId, detail ? detail.slice(0, 500) : null, ip || 'unknown');
-    db.prepare('DELETE FROM admin_audit_log WHERE ts < ?').run(new Date(Date.now() - ADMIN_AUDIT_RETENTION_MS).toISOString());
-    db.prepare('DELETE FROM admin_audit_log WHERE id NOT IN (SELECT id FROM admin_audit_log ORDER BY id DESC LIMIT ?)').run(ADMIN_AUDIT_MAX_ROWS);
-  } catch (error) {
-    logServerError('admin-audit', error);
-  }
+  insertAdminAudit(getDatabase(), action, ip, orderId, detail);
 }
 
 export function readAdminAudit(limit = 40): AdminAuditEntry[] {
@@ -323,9 +422,7 @@ export function readAdminAudit(limit = 40): AdminAuditEntry[] {
 
 export function recordOrderConsent(orderId: string, ip: string | null, consentVersion = '2026-11-v1'): void {
   try {
-    getDatabase()
-      .prepare('INSERT INTO consent_log (ts, order_id, consent_version, ip) VALUES (?, ?, ?, ?)')
-      .run(new Date().toISOString(), orderId, consentVersion, ip || 'unknown');
+    insertOrderConsent(getDatabase(), orderId, ip, consentVersion);
   } catch (error) {
     logServerError('consent-log', error);
   }
@@ -336,4 +433,18 @@ export function claimAdminTotpStep(step: number): boolean {
     .prepare('UPDATE admin_totp_state SET last_used_step = ? WHERE id = 1 AND last_used_step < ?')
     .run(step, step);
   return Number(res.changes) === 1;
+}
+
+export function createAdminSession(jti: string, expiresAt: string): void {
+  const db = getDatabase();
+  db.prepare('DELETE FROM admin_sessions WHERE expires_at <= ?').run(new Date().toISOString());
+  db.prepare('INSERT INTO admin_sessions (jti, expires_at) VALUES (?, ?)').run(jti, expiresAt);
+}
+
+export function validateAdminSession(jti: string, now = Date.now()): boolean {
+  return Boolean(getDatabase().prepare('SELECT 1 FROM admin_sessions WHERE jti = ? AND expires_at > ?').get(jti, new Date(now).toISOString()));
+}
+
+export function revokeAdminSession(jti: string): void {
+  getDatabase().prepare('DELETE FROM admin_sessions WHERE jti = ?').run(jti);
 }

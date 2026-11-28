@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
+import { createAdminSession, revokeAdminSession, validateAdminSession } from './orders';
 
 export const ADMIN_COOKIE = 'nh_admin';
 export const ADMIN_SESSION_SECONDS = 12 * 60 * 60;
@@ -104,17 +105,25 @@ export function verifyAdminTotp(
 export function adminToken(): string {
   const secret = adminPassword();
   if (!secret) throw new Error('Administrator access is not configured');
-  const payload = `${Math.floor(Date.now() / 1000) + ADMIN_SESSION_SECONDS}.${crypto.randomBytes(16).toString('hex')}`;
+  const expires = Math.floor(Date.now() / 1000) + ADMIN_SESSION_SECONDS;
+  const jti = crypto.randomBytes(16).toString('hex');
+  createAdminSession(jti, new Date(expires * 1000).toISOString());
+  const payload = `${expires}.${jti}`;
   return `${payload}.${crypto.createHmac('sha256', secret).update(payload).digest('hex')}`;
 }
 
 export function verifyAdminToken(token: string): boolean {
   const secret = adminPassword();
   if (!secret || !/^\d{10,13}\.[a-f0-9]{32}\.[a-f0-9]{64}$/.test(token)) return false;
-  const [expires, nonce, signature] = token.split('.');
+  const [expires, jti, signature] = token.split('.');
   if (Number(expires) <= Math.floor(Date.now() / 1000)) return false;
-  const expected = crypto.createHmac('sha256', secret).update(`${expires}.${nonce}`).digest('hex');
-  return equalSecrets(signature, expected);
+  const expected = crypto.createHmac('sha256', secret).update(`${expires}.${jti}`).digest('hex');
+  return equalSecrets(signature, expected) && validateAdminSession(jti);
+}
+
+export function revokeAdminToken(token: string | undefined): void {
+  if (!token || !/^\d{10,13}\.[a-f0-9]{32}\.[a-f0-9]{64}$/.test(token)) return;
+  revokeAdminSession(token.split('.')[1]);
 }
 
 export async function isAdmin(): Promise<boolean> {

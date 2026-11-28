@@ -16,6 +16,7 @@ const out = process.env.PAGES_ARTIFACT_DIR
   ? path.resolve(process.env.PAGES_ARTIFACT_DIR)
   : path.join(repo, 'demo-dist');
 const MANIFEST = '__pages-artifact.json';
+const OWNER = 'our-jamon-pages-artifact';
 
 // Страницы, которые отдаются как есть, и корни ассетов, на которые они ссылаются.
 const PAGES = ['index.html', '404.html', 'robots.txt'];
@@ -46,20 +47,29 @@ function ссылки(text) {
 }
 
 function assertNotOurDir(dir) {
-  // Каталог удаляется перед сборкой: стираем только то, что сами и создали. Маркер
-  // пишется до копирования, поэтому неудачная сборка оставляет после себя узнаваемую
-  // заготовку, а не папку, которую следующий прогон побоялся бы убрать.
-  if (!fs.existsSync(dir)) return;
-  if (!fs.existsSync(path.join(dir, MANIFEST))) {
-    console.error(`${dir} существует, но не был создан этим скриптом — удалять нечего, уходим.`);
+  const resolvedRepo = fs.realpathSync(repo);
+  const resolved = path.resolve(dir);
+  if (resolved === resolvedRepo || !resolved.startsWith(resolvedRepo + path.sep)) {
+    console.error(`${dir} находится вне репозитория — удалять нечего, уходим.`);
     process.exit(1);
   }
-  fs.rmSync(dir, { recursive: true, force: true });
+  if (!fs.existsSync(resolved)) return;
+  if (fs.lstatSync(resolved).isSymbolicLink()) {
+    console.error(`${resolved} — символическая ссылка; удаление запрещено.`);
+    process.exit(1);
+  }
+  let manifest;
+  try { manifest = JSON.parse(fs.readFileSync(path.join(resolved, MANIFEST), 'utf8')); } catch { /* нет манифеста */ }
+  if (!manifest || manifest.owner !== OWNER || manifest.version !== 1) {
+    console.error(`${resolved} существует, но не был создан этой версией скрипта — удалять нечего, уходим.`);
+    process.exit(1);
+  }
+  fs.rmSync(resolved, { recursive: true, force: true });
 }
 
 assertNotOurDir(out);
 fs.mkdirSync(out, { recursive: true });
-fs.writeFileSync(path.join(out, MANIFEST), JSON.stringify({ partial: true, files: [] }));
+fs.writeFileSync(path.join(out, MANIFEST), JSON.stringify({ owner: OWNER, version: 1, partial: true, files: [] }));
 
 const files = [];
 const add = (rel) => {
@@ -103,6 +113,8 @@ if (missing.length) {
 
 const bytes = files.reduce((sum, f) => sum + f.bytes, 0);
 fs.writeFileSync(path.join(out, MANIFEST), JSON.stringify({
+  owner: OWNER,
+  version: 1,
   files,
   refs: [...allRefs].sort(),
   total: files.length,
