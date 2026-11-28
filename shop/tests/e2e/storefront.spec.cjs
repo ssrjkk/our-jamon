@@ -448,6 +448,7 @@ test('оформление проверяет поля и выполняет д�
 
 test('две вкладки оформляют один и тот же заказ по общему idempotency-key', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop', 'серверная идемпотентность не зависит от viewport');
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': '203.0.113.240' });
   await page.goto(`/product/${PACK}`);
   await добавитьВКорзину(page);
   const second = await context.newPage();
@@ -462,8 +463,20 @@ test('две вкладки оформляют один и тот же зака�
   const secondSubmit = second.getByRole('button', { name: 'Оформить демо-заказ', exact: true });
   await готовККлику(firstSubmit, 'первая вкладка');
   await готовККлику(secondSubmit, 'вторая вкладка');
-  await Promise.all([firstSubmit.click(), secondSubmit.click()]);
-  await Promise.all([page.waitForURL(/\/order\/NH-[A-F0-9]+$/), second.waitForURL(/\/order\/NH-[A-F0-9]+$/)]);
+  let releaseOrders;
+  let arrived = 0;
+  const bothArrived = new Promise((resolve) => { releaseOrders = resolve; });
+  await context.route('**/api/orders', async (route) => {
+    arrived += 1;
+    if (arrived === 2) releaseOrders();
+    await bothArrived;
+    await route.continue();
+  });
+  const firstNavigation = page.waitForURL(/\/order\/NH-[A-F0-9]+$/);
+  const secondNavigation = second.waitForURL(/\/order\/NH-[A-F0-9]+$/);
+  await Promise.all([firstSubmit.evaluate((element) => element.click()), secondSubmit.evaluate((element) => element.click())]);
+  await Promise.all([firstNavigation, secondNavigation]);
+  await context.unroute('**/api/orders');
   assert.equal(new URL(page.url()).pathname, new URL(second.url()).pathname);
   await second.close();
 });
