@@ -518,6 +518,11 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 .hero-cta-row .btn-secondary { padding: 12px 20px; }
 .site-tabs { padding-left: max(16px, calc((100vw - 1216px) / 2)); padding-right: 16px; }
 .site-panel { scroll-margin-top: 140px; }
+/* Телефон: шапка и вкладка уезжают со скроллом (relative), иначе липкая полоса перекрывает контент. */
+@media (max-width: 679px) {
+  .site-header, .site-tabs { position: relative; top: 0; }
+  #catalog, #aging, #delivery, #weight-system, .dept-section, .site-panel { scroll-margin-top: 12px; }
+}
 .catalog-intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 24px; }
 .catalog-intro .section-title { margin-top: 6px; }
 .catalog-search { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; width: min(100%, 440px); }
