@@ -1,0 +1,38 @@
+{
+	email {$CADDY_EMAIL}
+}
+
+{$DOMAIN} {
+	request_body {
+		max_size 1MB
+	}
+	encode zstd gzip
+	reverse_proxy app:3000 {
+		header_up X-Forwarded-For {http.request.remote.host}
+		header_up X-Real-IP {http.request.remote.host}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri query {
+					replace token REDACTED
+					replace ticket REDACTED
+				}
+			}
+		}
+		output file /data/access.log {
+			mode 0600
+			roll_size 10MiB
+			roll_keep 5
+			roll_keep_for 720h
+		}
+	}
+}

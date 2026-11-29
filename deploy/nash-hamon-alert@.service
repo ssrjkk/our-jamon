@@ -1,0 +1,9 @@
+[Unit]
+Description=Наш Хамон — Telegram alert for a failed service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/nash-hamon-monitor.env
+ExecStart=/opt/nash-hamon/alert-failure.sh %i.service

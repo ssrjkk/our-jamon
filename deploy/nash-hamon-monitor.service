@@ -1,0 +1,11 @@
+[Unit]
+Description=Наш Хамон — public healthcheck
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/nash-hamon-monitor.env
+ExecStart=/opt/nash-hamon/monitor.sh
+TimeoutStartSec=3min
+OnFailure=nash-hamon-alert@nash-hamon-monitor.service

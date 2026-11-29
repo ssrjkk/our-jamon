@@ -1,0 +1,11 @@
+[Unit]
+Description=Наш Хамон — verified SQLite backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/nash-hamon-backup.env
+ExecStart=/opt/nash-hamon/backup.sh
+TimeoutStartSec=15min
+OnFailure=nash-hamon-alert@nash-hamon-backup.service
