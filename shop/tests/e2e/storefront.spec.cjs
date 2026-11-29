@@ -1005,16 +1005,26 @@ test('обе витрины заявляют эксклюзивное дистр
     // Озвучка скринридера склеивает соседние элементы без пробела — фраза должна читаться целиком.
     expect(barText.replace(/\s+/g, ' ').trim()).toBe(normalize(CANONICAL_CLAIM));
     for (const fact of CLAIM) expect(barText).toContain(normalize(fact));
-    // Полоса не липкая: шапка остаётся sticky на top:0, якоря и --header-h не съезжают.
+    // Полоса не липкая. Шапка: на широком экране sticky на top:0, на телефоне (≤679px)
+    // уезжает со скроллом — липкая шапка перекрывала контент, и якоря приходилось держать
+    // под --header-h. Поэтому здесь две нормы, а не одна.
     expect(await bar.evaluate((element) => getComputedStyle(element).position)).toBe('static');
     // Текст полосы не должен липнуть к краю экрана: контейнер сохраняет горизонтальные отступы.
     expect(await bar.locator('.container').evaluate((element) => {
       const style = getComputedStyle(element);
       return parseFloat(style.paddingLeft) >= 12 && parseFloat(style.paddingRight) >= 12;
     })).toBe(true);
-    expect(await page.locator('.site-header').evaluate((element) => getComputedStyle(element).position)).toBe('sticky');
+    const narrow = await page.evaluate(() => window.innerWidth <= 679);
+    expect(await page.locator('.site-header').evaluate((element) => getComputedStyle(element).position))
+      .toBe(narrow ? 'relative' : 'sticky');
     await page.evaluate(() => window.scrollTo(0, 400));
-    expect(Math.round(await page.locator('.site-header').evaluate((element) => element.getBoundingClientRect().top))).toBe(0);
+    if (narrow) {
+      // Телефон: шапка целиком ушла за верхнюю границу, значит полоса ничего не закрывает.
+      expect(await page.locator('.site-header').evaluate((element) => element.getBoundingClientRect().bottom))
+        .toBeLessThan(0);
+    } else {
+      expect(Math.round(await page.locator('.site-header').evaluate((element) => element.getBoundingClientRect().top))).toBe(0);
+    }
     // Контраст текста полосы считаем из фактически применённых цветов, а не из ожиданий.
     const contrast = await page.evaluate(() => {
       const channel = (value) => {

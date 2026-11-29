@@ -809,3 +809,43 @@ test('обе витрины двигает один и тот же слой', (t
     + `вариантов появления ${staticВарианты.size}, узлов под показ на Pages ${размечено}, мутационных проб ${пробы.length}; `
     + `вне слоя движения на Pages осталось ${сырыеДлительности(статика.все).length} правил с сырой длительностью — их меряет другой свип`);
 });
+
+// Телефон: липкая шапка перекрывает контент и оставляет полосу над собой при схлопывании
+// адресной строки. На <=679px шапка и вкладка обязаны быть relative (уезжают со скроллом),
+// на десктопе — остаться sticky. Гейт меряет обе витрины и ловит возврат липкости.
+test('мобильная шапка не липнет: relative на телефоне, sticky на десктопе', () => {
+  const staticCss = [...fs.readFileSync(path.join(root, '..', 'index.html'), 'utf8').matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n');
+  const nextCss = fs.readFileSync(path.join(root, 'app/globals.css'), 'utf8');
+
+  function mobileBlocks(css) {
+    const blocks = [];
+    for (let start = css.indexOf('@media (max-width: 679px)'); start !== -1; start = css.indexOf('@media (max-width: 679px)', start + 1)) {
+      let depth = 0;
+      for (let i = css.indexOf('{', start); i < css.length; i++) {
+        if (css[i] === '{') depth++;
+        else if (css[i] === '}') { depth--; if (depth === 0) { blocks.push(css.slice(start, i + 1)); break; } }
+      }
+    }
+    assert.ok(blocks.length, 'нет мобильного блока 679px — гейт потерял опору');
+    return blocks;
+  }
+
+  function check(css, tabsSel, label) {
+    assert.match(css, /\.site-header \{ position: sticky/, `${label}: шапка на десктопе перестала быть липкой`);
+    const re = new RegExp(`\\.site-header,\\s*${tabsSel}\\s*\\{[^}]*position:\\s*relative`);
+    const block = mobileBlocks(css).find((b) => re.test(b));
+    assert.ok(block, `${label}: на телефоне шапка/вкладка снова липнут и перекроют контент`);
+    return block;
+  }
+
+  const staticBlock = check(staticCss, '\\.site-tabs', 'index.html');
+  const nextBlock = check(nextCss, '\\.site-tabs-wrap', 'globals.css');
+  assert.match(staticBlock, /scroll-margin-top: 12px/, 'index.html: якоря на телефоне всё ещё отступают под липкую шапку');
+  assert.match(nextBlock, /scroll-margin-top: 12px/, 'globals.css: якоря на телефоне всё ещё отступают под липкую шапку');
+
+  for (const [label, css, tabsSel, block] of [['index.html', staticCss, '\\.site-tabs', staticBlock], ['globals.css', nextCss, '\\.site-tabs-wrap', nextBlock]]) {
+    let caught = false;
+    try { check(css.replace(block, block.replace('position: relative', 'position: sticky')), tabsSel, label); } catch { caught = true; }
+    assert.ok(caught, `${label}: возврат липкости на телефоне проходит незаметным`);
+  }
+});

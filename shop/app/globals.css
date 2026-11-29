@@ -661,6 +661,9 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 99; pointer-event
   .hero-sign-foot { font-size: .75rem; }
   .compact-filter { flex-wrap: wrap; gap: 4px 8px; }
   .stories-frame { padding: 16px; }
+  /* Телефон: шапка и вкладка уезжают со скроллом (relative), иначе липкая полоса перекрывает контент. */
+  .site-header, .site-tabs-wrap { position: relative; top: 0; }
+  [role="tabpanel"], .dept-section, .site-tabs-wrap { scroll-margin-top: 12px; }
 }
 @media (max-width: 380px) {
   .container { padding-inline: 16px; }
