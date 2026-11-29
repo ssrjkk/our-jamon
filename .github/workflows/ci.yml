@@ -21,14 +21,58 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  analyze-actions:
+    name: Analyze (actions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: actions
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:actions
+
+  analyze-javascript-typescript:
+    name: Analyze (javascript-typescript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:javascript-typescript
+
   gates:
     name: gates
+    needs: [analyze-actions, analyze-javascript-typescript]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
         working-directory: shop
     steps:
+      - name: Require green CodeQL
+        env:
+          ACTIONS_RESULT: ${{ needs.analyze-actions.result }}
+          JAVASCRIPT_RESULT: ${{ needs.analyze-javascript-typescript.result }}
+        run: |
+          set -euo pipefail
+          [[ "$ACTIONS_RESULT" == 'success' ]] || { echo "CodeQL actions is not green: $ACTIONS_RESULT" >&2; exit 1; }
+          [[ "$JAVASCRIPT_RESULT" == 'success' ]] || { echo "CodeQL JavaScript is not green: $JAVASCRIPT_RESULT" >&2; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:

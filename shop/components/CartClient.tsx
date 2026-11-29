@@ -95,6 +95,7 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
   const submissionError = feedback?.key === quoteKey ? feedback.text : '';
   const delivery = deliveryOptions.find((option) => option.id === deliveryId);
   const isDemo = quote?.demo ?? demo;
+  const catalogBlocked = !isDemo && Boolean(quote?.catalogOrderBlocked);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -156,13 +157,19 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
       setFeedback({ key: quoteKey, text: 'Дождитесь актуального расчёта корзины.' });
       return;
     }
+    if (!isDemo && quote.catalogOrderBlocked) {
+      setFeedback({ key: quoteKey, text: 'Каталог 1С временно недоступен. Оформление приостановлено, чтобы не продать товар по резервному прайсу.' });
+      return;
+    }
     const orderedLines = lines.map((line) => ({ ...line }));
     const submittedKey = quoteKey;
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${window.location.origin}:${quoteKey}`));
-    const idempotencyKey = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+    // Защита должна встать до первого await: иначе три синхронных клика успевают
+    // пройти проверку ref и отправить три POST, пока считается idempotency-key.
     submitting.current = true;
     setBusy(true);
     try {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${window.location.origin}:${quoteKey}`));
+      const idempotencyKey = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
       const response = await fetch('/api/orders', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -277,7 +284,8 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
           <h2 id="checkout-title" className="checkout-title">Оформление</h2>
           <p className="checkout-hint">Получение, контакты и проверенный расчёт — в одном месте.</p>
           {isDemo && <p className="demo-note"><strong>Демонстрационный режим.</strong> Заказ не отправляется в реальный банк или 1С. Не вводите реальные персональные данные; используйте вымышленные контакты.</p>}
-          <fieldset disabled={busy}>
+          {catalogBlocked && <p className="form-status-box error" role="status">Оформление временно недоступно: каталог 1С не ответил, а показанный прайс 0711 резервный. Попробуйте позже или свяжитесь с лавкой.</p>}
+          <fieldset disabled={busy || catalogBlocked}>
             <legend>Как получить заказ</legend>
             <div className="delivery-radio-grid">
               {deliveryOptions.map((option) => (
@@ -355,7 +363,7 @@ export default function CartClient({ deliveryOptions, freeFrom, demo }: Props) {
           <details className="privacy-details" id="checkout-privacy"><summary>Какие данные используем и зачем</summary><p>Имя и телефон нужны для связи по заказу, адрес — для доставки. Сведения о заказе передаются в систему учёта, а данные для оплаты — платёжному сервису. В демо реальной передачи в банк и 1С нет. Ссылка на заказ открывает его детали: не публикуйте её.</p></details>
           {errors.consent && <p id="checkout-consent-error" className="field-error" role="alert">{errors.consent}</p>}
           {submissionError && <p className="form-status-box error" role="alert">{submissionError}</p>}
-          <button type="submit" className="btn-primary" disabled={busy || !quote || !delivery || Boolean(calculationError)}>{busy ? 'Оформляем заказ…' : isDemo ? 'Оформить демо-заказ' : quote?.needsConfirmation ? 'Отправить на согласование' : 'Оформить и перейти к оплате'}</button>
+          <button type="submit" className="btn-primary" disabled={busy || catalogBlocked || !quote || !delivery || Boolean(calculationError)}>{busy ? 'Оформляем заказ…' : isDemo ? 'Оформить демо-заказ' : quote?.needsConfirmation ? 'Отправить на согласование' : 'Оформить и перейти к оплате'}</button>
           <p className="checkout-hint">Нужна помощь? <a href="tel:+79068960099">+7 (906) 896-00-99</a></p>
         </form>
       </aside>

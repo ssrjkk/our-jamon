@@ -3,6 +3,13 @@ services:
     image: ${SHOP_IMAGE:-ghcr.io/ssrjkk/our-jamon:latest}
     container_name: nash-hamon
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     env_file:
       - .env
     environment:

@@ -33,8 +33,9 @@ Browser tests build and start the standalone production server with the test ori
 | `ORDERS_DB_PATH` | Persistent SQLite file; default `data/orders.sqlite` |
 | `ORDERS_LEGACY_PATH` | Optional legacy JSON to import; otherwise `orders.json` beside the database |
 | `RESERVATION_TTL_HOURS` | Whole hours an unpaid order holds a piece; default 24 |
+| `MAX_UNPAID_RESERVED_PIECES` | Maximum pieces one unpaid order and one client IP may hold simultaneously; default 10 |
 | `TRUST_PROXY_HEADERS` | Set to `1` only behind a proxy that overwrites `X-Forwarded-For`/`X-Real-IP`; default `0` |
-| `PII_RETENTION_DAYS` | Days before customer PII and consent IPs are anonymized; default 365, review with legal/accounting |
+| `PII_RETENTION_DAYS` | Days before fulfilled/cancelled orders and consent IPs are anonymized; paid orders keep PII until fulfilled, older unpaid orders are cancelled first; default 365, review with legal/accounting |
 | `ONEC_API_URL`, `ONEC_TOKEN` | Live catalog endpoint and optional Bearer token; HTTPS is required |
 | `ONEC_IMAGE_ORIGINS` | Optional comma-separated HTTPS origins allowed by CSP for catalog images |
 | `TBANK_TERMINAL_KEY`, `TBANK_PASSWORD` | Live acquiring credentials |
@@ -42,7 +43,7 @@ Browser tests build and start the standalone production server with the test ori
 | `DELIVERY_CDEK_RUB`, `DELIVERY_YANDEX_RUB`, `DELIVERY_DRIVEE_RUB` | Approved fixed tariffs; empty means manager confirmation before payment |
 | `FREE_DELIVERY_FROM` | Approved free courier threshold; empty means no such promise |
 
-In live mode, missing or invalid 1C data does not fall back to demo inventory. `GET ONEC_API_URL` returns `Product[]` or `{ "products": Product[] }`, matching `lib/types.ts`. Orders and confirmed payment status are posted to `ONEC_API_URL/orders`. Failed synchronization is visible to the administrator and can be retried.
+In live mode, missing or invalid 1C data does not fall back to demo inventory. `GET ONEC_API_URL` returns `Product[]` or `{ "products": Product[] }`, matching `lib/types.ts`. Orders and confirmed payment status are posted to `ONEC_API_URL/orders`. Failed synchronization is visible to the administrator and can be retried. If `ONEC_API_URL` is configured but the last catalog load failed, the built-in 0711 list stays visible for browsing while checkout is blocked with `503`; an unconfigured integration intentionally uses the built-in list and does not block orders.
 
 Cart prices are quoted by `POST /api/cart`. Checkout rejects an outdated accepted total. Fixed-price legs retain their unit price; all actual weights and unknown shipping cost are confirmed together before payment. Signed bank notifications only mark an order paid on `CONFIRMED` when its exact amount matches; `AUTHORIZED` is not payment confirmation. Demo payment uses a separate authorized order action, never an unsigned bank notification.
 
@@ -58,7 +59,9 @@ Checkout requires a deterministic client idempotency key derived from the cart s
 
 `POST /api/cart` (60 requests/minute), `POST /api/orders` (20/minute) and `POST /api/admin/login` (10 failed passwords/15 minutes plus a shared 30/hour bucket) answer `429` with `Retry-After`. Proxy headers are ignored unless `TRUST_PROXY_HEADERS=1`. Behind nginx use `proxy_set_header X-Forwarded-For $remote_addr;` so the client cannot spoof the last hop, and publish the container only on `127.0.0.1`. A request without any trusted proxy header has no known address and is not throttled, so several tabs or one NAT are never blocked together. The administrator login bucket is fed by failed attempts only, so a correct password never spends it.
 
-A piece held by an unpaid order returns to the storefront `RESERVATION_TTL_HOURS` after the last write to that order, not after the order was created: weight confirmation restarts the clock, a forgotten checkout releases the piece. Expired reservations are dropped on any read or write, so no separate cron process is needed. A paid order keeps its piece until it is cancelled.
+A piece held by an unpaid order returns to the storefront `RESERVATION_TTL_HOURS` after the last write to that order, not after the order was created: weight confirmation restarts the clock, a forgotten checkout releases the piece. Expired reservations are dropped on any read or write, so no separate cron process is needed. A paid order keeps its piece until it is cancelled. `MAX_UNPAID_RESERVED_PIECES` caps both a single order and all active unpaid reservations from one proxy-verified IP; the default is 10.
+
+A paid order keeps customer PII until the administrator marks it `fulfilled` or a refund cancels it. At `PII_RETENTION_DAYS`, fulfilled/cancelled orders are anonymized; older unpaid orders are first cancelled, then anonymized. The fulfillment action and closing receipt/refund remain available after fulfillment.
 
 The open administrator panel refreshes its order list by itself: every 20 seconds and immediately when the tab becomes visible again. A tick is skipped while any action is running, so polling never overwrites an in-flight weight confirmation or cancel.
 
@@ -81,11 +84,13 @@ The image uses Node 24, runs as a non-root user and does not bundle order data o
 
 ## По-русски
 
-Магазин по умолчанию работает в живом режиме: `SHOP_MODE=demo` нужно выставить явно, иначе лавка ждёт настоящую выгрузку 1С, реквизиты и настройки эквайринга. Для рабочего режима нужны реальные цены, согласованные тарифы и реквизиты продавца; секреты вводите локально, а не в переписке.
+Магазин по умолчанию работает в живом режиме: `SHOP_MODE=demo` нужно выставить явно, иначе лавка ждёт настоящую выгрузку 1С, реквизиты и настройки эквайринга. Для рабочего режима нужны реальные цены, согласованные тарифы и реквизиты продавца; секреты вводите локально, а не в переписке. Если `ONEC_API_URL` задан, но выгрузка не прошла, прайс 0711 остаётся видимым для просмотра, а оформление блокируется с `503`; без настроенной интеграции встроенный прайс используется намеренно и не блокирует заказ.
 
 Публичные ручки `POST /api/cart` (60 в минуту), `POST /api/orders` (20 в минуту) и вход администратора (10 неверных паролей за 15 минут плюс общий счётчик на 30 в час) отвечают `429` с `Retry-After`. Заголовки прокси игнорируются, пока `TRUST_PROXY_HEADERS` не равен `1`. За nginx используйте `proxy_set_header X-Forwarded-For $remote_addr;` и публикуйте контейнер только на `127.0.0.1`. Без доверенного заголовка адрес неизвестен, поэтому несколько вкладок или NAT не блокируются. Общий счётчик входа пополняется только неудачными попытками.
 
-Кусок остаётся за неоплаченным заказом `RESERVATION_TTL_HOURS` часов, считая от последней записи в этот заказ: согласование веса даёт покупателю новое время, а забытый заказ освобождает полку сам, без отдельного планировщика. Просрочка снимается при любом обращении к базе. Оплаченный заказ удерживает кусок до отмены.
+Кусок остаётся за неоплаченным заказом `RESERVATION_TTL_HOURS` часов, считая от последней записи в этот заказ: согласование веса даёт покупателю новое время, а забытый заказ освобождает полку сам, без отдельного планировщика. Просрочка снимается при любом обращении к базе. Оплаченный заказ удерживает кусок до отмены. `MAX_UNPAID_RESERVED_PIECES` ограничивает одновременно и один заказ, и все активные неоплаченные резервы одного IP, подтверждённого прокси; по умолчанию — 10.
+
+Оплаченный заказ хранит ПДн до отметки `fulfilled` или отмены через возврат. По `PII_RETENTION_DAYS` выполненные/отменённые заказы обезличиваются; старые неоплаченные сначала закрываются, затем обезличиваются. После отметки выполнения остаются доступны закрывающий чек и возврат.
 
 Открытая админка обновляет список заказов сама — каждые 20 секунд и сразу при возврате на вкладку. Такт пропускается, пока идёт любое действие, поэтому опрос не перезаписывает подтверждение веса или отмену, которые менеджер ещё не закончил.
 

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { isDemoMode } from './config';
 import { resolveDelivery } from './delivery';
-import { getProducts } from './products';
+import { loadCatalog } from './products';
 import { getOrder, mutateOrder, OrderConflict, reservedPieceIds, resolveCart } from './orders';
 import { activePaymentIdsOf, paymentIdsOf, paymentStateIsTerminal } from './payment-registry';
 import { createTbankPayment, fetchTbankPaymentState, fetchTbankSbpQr } from './tbank';
@@ -13,10 +13,10 @@ export class CheckoutError extends Error {
 
 export async function quoteCart(items: unknown, deliveryId: unknown, address?: string): Promise<CartQuote> {
   if (typeof deliveryId !== 'string') throw new CheckoutError('Выберите способ получения заказа.');
-  let products;
-  try { products = await getProducts(); }
+  let catalog;
+  try { catalog = await loadCatalog(); }
   catch { throw new CheckoutError('Каталог временно недоступен. Попробуйте позже или свяжитесь с лавкой.', 503); }
-  const resolved = resolveCart(items, await reservedPieceIds(), products);
+  const resolved = resolveCart(items, await reservedPieceIds(), catalog.products);
   if (!resolved.ok || !resolved.items || resolved.itemsSum === undefined) throw new CheckoutError(resolved.error || 'Не удалось рассчитать корзину.', 409);
   const delivery = resolveDelivery(deliveryId, resolved.itemsSum, address);
   if (!delivery) throw new CheckoutError('Выберите доступный способ получения заказа.');
@@ -28,6 +28,7 @@ export async function quoteCart(items: unknown, deliveryId: unknown, address?: s
     total: delivery.cost === null ? null : resolved.itemsSum + delivery.cost,
     needsConfirmation: Boolean(resolved.hasWeightCheck || delivery.cost === null),
     demo: isDemoMode(),
+    catalogOrderBlocked: !isDemoMode() && Boolean(process.env.ONEC_API_URL?.trim()) && catalog.origin !== 'onec',
   };
 }
 

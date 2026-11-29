@@ -46,7 +46,22 @@ test('POST /api/cart: живой режим без 1С считает по пр�
   const res = await POST(s.request({ items: [pack], deliveryId: 'pickup' }));
   assert.equal(res.status, 200, 'витрина без 1С не должна отказывать покупателю');
   assert.equal(res.body.quote.itemsSum, PRODUCTS.find((product) => product.id === pack.productId).packs[0].price);
+  assert.equal(res.body.quote.catalogOrderBlocked, false, 'живой режим без интеграции 1С блокирует штатный встроенный прайс');
 }, { env: { SHOP_MODE: 'live' } }));
+
+test('POST /api/orders: сбой настроенной 1С оставляет каталог для просмотра, но блокирует заказ', () => withSystem(async s => {
+  const { POST: cartPost } = s.load('app/api/cart/route.ts');
+  const { POST: orderPost } = s.load('app/api/orders/route.ts');
+  const quote = await cartPost(s.request({ items: [pack], deliveryId: 'pickup' }));
+  assert.equal(quote.status, 200, 'резервный каталог не открылся для просмотра');
+  assert.equal(quote.body.quote.catalogOrderBlocked, true, 'корзина не сообщила о блокировке оформления');
+  assert.equal(quote.body.quote.catalogNotice, undefined, 'внутренняя причина отказа 1С ушла покупателю');
+  const payload = { customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack], deliveryId: 'pickup', messenger: 'SMS', idempotencyKey: crypto.randomUUID(), expectedItemsSum: quote.body.quote.itemsSum, expectedDeliveryCost: quote.body.quote.delivery.cost };
+  const response = await orderPost(s.request(payload, 'http://localhost:3302/api/orders'));
+  assert.equal(response.status, 503, 'заказ принят по устаревшему прайсу при отказе 1С');
+  assert.match(response.body.error, /1С/);
+  assert.equal((await s.load('lib/orders.ts').readOrders()).length, 0);
+}, { env: { SHOP_MODE: 'live', ONEC_API_URL: 'https://catalog.example.test' } }));
 
 test('GET /api/products: демо-каталог, резервы кусков видны, no-store', () => withSystem(async s => {
   const { GET } = s.load('app/api/products/route.ts');
@@ -125,7 +140,8 @@ test('PATCH sync-onec: повтор выгрузки пишет время и с
   Object.assign(process.env, LIVE_ENV);
   await asAdmin(s);
   const { saveOrder, getOrder } = s.load('lib/orders.ts');
-  const order = routeOrder({ onecSyncError: 'one_c_http_503' });
+  const base = routeOrder();
+  const order = routeOrder({ onecSyncError: 'one_c_http_503', items: [{ ...base.items[0], category: 'olives' }] });
   await saveOrder(order);
 
   const pushes = [];
@@ -141,10 +157,15 @@ test('PATCH sync-onec: повтор выгрузки пишет время и с
   assert.equal(res.body.ok, true);
   assert.equal(pushes.length, 1, 'кнопка не обратилась к 1С');
   assert.deepEqual(Object.keys(pushes[0]).sort(), ['createdAt', 'customer', 'delivery', 'id', 'items', 'itemsSum', 'paymentId', 'status', 'total'].sort(), 'в 1С уехало не то набор полей');
+  assert.deepEqual(Object.keys(pushes[0].items[0]).sort(), ['label', 'pieceId1c', 'price', 'pricePerKg', 'productId', 'qty', 'requiresWeightCheck', 'title', 'uid', 'weightConfirmed', 'weightG'].sort(),
+    'внутреннее поле категории уехало в контракт 1С');
   assert.equal(pushes[0].id, order.id);
   assert.equal(pushes[0].total, 450);
   assert.equal(pushes[0].status, 'awaiting_payment');
+  assert.equal((await s.load('lib/onec.ts').pushOrderToOneC({ ...order, status: 'fulfilled' })).ok, true);
+  assert.equal(pushes[1].status, 'paid', 'внутренний fulfilled уехал в 1С неизвестным статусом');
   let saved = await getOrder(order.id);
+  assert.equal(saved.items[0].category, 'olives', 'категория потеряна в локальном заказе');
   assert.equal(saved.onecSyncError, undefined, 'ошибка выгрузки осталась записанной после успешного повтора');
   assert.ok(Date.parse(saved.onecSyncedAt ?? '') > 0, 'время синхронизации не записано — кнопка не погаснет');
 
@@ -160,13 +181,13 @@ test('PATCH sync-onec: повтор выгрузки пишет время и с
   // неизвестное действие и его отсутствие — 400, чужой id — 404.
   s.jar.clear();
   assert.equal((await patch({ action: 'sync-onec' })).status, 401);
-  assert.equal(pushes.length, 1, 'sync-onec выгрузил заказ без авторизации администратора');
+  assert.equal(pushes.length, 2, 'sync-onec выгрузил заказ без авторизации администратора');
   await asAdmin(s);
   assert.equal((await patch({ action: 'teleport' })).status, 400);
   assert.equal((await patch({})).status, 400);
   assert.equal((await patch(null)).status, 400);
   assert.equal((await patch({ action: 'sync-onec' }, 'NH-0000-0001')).status, 404);
-  assert.equal(pushes.length, 1, 'на отказе роутер всё равно сходил в 1С');
+  assert.equal(pushes.length, 2, 'на отказе роутер всё равно сходил в 1С');
 }));
 
 test('PATCH cancel: отменяет демо-заказ и спорит с банком и с оплаченным', () => withSystem(async s => {
@@ -302,6 +323,20 @@ test('POST /api/orders: двадцать заказов в минуту с ад�
   assert.equal((await POST(request('198.51.100.20'))).status, 201, 'другой адрес унаследовал чужую блокировку');
 }));
 
+test('POST /api/orders: оплата при получении не превращается молча в карту при доставке', () => withSystem(async s => {
+  const { POST } = s.load('app/api/orders/route.ts');
+  const quote = await s.load('lib/checkout.ts').quoteCart([pack], 'cdek', 'Тестовый адрес');
+  const payload = {
+    customer: { name: 'Test customer', phone: '+79991234567' }, consent: true, items: [pack],
+    deliveryId: 'cdek', deliveryAddress: 'Тестовый адрес', messenger: 'SMS', paymentMethod: 'pay_on_pickup',
+    idempotencyKey: crypto.randomUUID(), expectedItemsSum: quote.itemsSum, expectedDeliveryCost: quote.delivery.cost,
+  };
+  const response = await POST(s.request(payload, 'http://localhost:3302/api/orders'));
+  assert.equal(response.status, 400, 'несовместимый способ оплаты принят через подмену на card');
+  assert.match(response.body.error, /самовывоз/);
+  assert.equal((await s.load('lib/orders.ts').readOrders()).length, 0, 'заказ записан после отказа');
+}));
+
 test('POST /api/admin/login: десять неудач с адреса закрывают вход даже с верным паролем', () => withSystem(async s => {
   process.env.ADMIN_PASSWORD = ADMIN_PASSPHRASE;
   const { POST } = s.load('app/api/admin/login/route.ts');
@@ -337,7 +372,7 @@ test('Журнал: сбой банка остаётся причиной в л�
   Object.assign(process.env, LIVE_ENV);
   const products = s.load('lib/products.ts').PRODUCTS;
   global.fetch = async (url) => {
-    if (url === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products }) };
+    if (String(url).replace(/\/+$/, '') === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products }) };
     if (url === process.env.ONEC_API_URL + '/orders') return { ok: true, status: 200 };
     if (url === 'https://securepay.tinkoff.ru/v2/Init') throw new Error('tls handshake timed out');
     throw new Error('Unexpected external endpoint: ' + url);

@@ -15,7 +15,7 @@ export type PaymentOperationClaim =
   | { state: 'missing' };
 
 export function paidPaymentIdOf(order: Pick<Order, 'status' | 'paidPaymentId' | 'paymentId'>): string | undefined {
-  return order.paidPaymentId ?? (order.status === 'paid' ? order.paymentId : undefined);
+  return order.paidPaymentId ?? (order.status === 'paid' || order.status === 'fulfilled' ? order.paymentId : undefined);
 }
 
 export function refundTargetsOf(order: Order): string[] {
@@ -38,14 +38,14 @@ export async function claimPaymentOperation(
     const previous = current.paymentOperation;
     if (kind === 'refund') {
       if (current.paymentMethod === 'pay_on_pickup') throw new OrderConflict('Для оплаты при получении возврат через Т-Банк недоступен.');
-      if (current.status !== 'paid' && current.status !== 'cancelled') throw new OrderConflict('Возврат доступен только для оплаченного заказа.');
+      if (current.status !== 'paid' && current.status !== 'fulfilled' && current.status !== 'cancelled') throw new OrderConflict('Возврат доступен только для оплаченного заказа.');
       if (current.status === 'cancelled' && refundTargetsOf(current).length === 0) {
         outcome = { state: 'done', order: current };
         return;
       }
     } else {
       if (current.paymentMethod === 'pay_on_pickup') throw new OrderConflict('Для оплаты при получении закрывающий чек Т-Банка не формируется.');
-      if (current.status !== 'paid' || !paidPaymentIdOf(current) || current.total === null) {
+      if ((current.status !== 'paid' && current.status !== 'fulfilled') || !paidPaymentIdOf(current) || current.total === null) {
         throw new OrderConflict('Закрывающий чек ФФД 1.2 отправляется только после подтверждённой оплаты.');
       }
       if (current.closingReceiptSentAt || current.closingReceiptExternalId) {
@@ -137,7 +137,7 @@ export async function completePaymentRefund(id: string, operationId: string, aud
 export async function completeClosingReceipt(id: string, operationId: string, audit?: AuditInput): Promise<Order | undefined> {
   let completed = false;
   const order = await mutateOrder(id, (current) => {
-    if (current.paymentOperation?.id !== operationId || current.paymentOperation.state !== 'running' || current.status !== 'paid') return;
+    if (current.paymentOperation?.id !== operationId || current.paymentOperation.state !== 'running' || (current.status !== 'paid' && current.status !== 'fulfilled')) return;
     current.closingReceiptSentAt = new Date().toISOString();
     current.paymentOperation.state = 'succeeded';
     current.paymentOperation.finishedAt = new Date().toISOString();

@@ -51,6 +51,11 @@ export interface CartItemInput {
 export interface CartItemResolved {
   uid: string;
   productId: string;
+  // Группа нужна фискальному чеку: ставка НДС для сыра отличается от общей, а живые
+  // артикулы 1С отсутствуют во встроенном прайсе, поэтому в момент оплаты группу
+  // иначе было бы негде взять. У заказов, сохранённых до поля, его нет — тогда
+  // расчёт ставки откатывается к встроенному прайсу.
+  category?: Category;
   title: string;
   label: string;
   price: number;
@@ -62,7 +67,7 @@ export interface CartItemResolved {
   qty: number;
 }
 
-export type OrderStatus = 'awaiting_confirmation' | 'awaiting_payment' | 'paid' | 'cancelled';
+export type OrderStatus = 'awaiting_confirmation' | 'awaiting_payment' | 'paid' | 'fulfilled' | 'cancelled';
 export type Messenger = 'Telegram' | 'WhatsApp' | 'SMS';
 export type PaymentMethod = 'card' | 'sbp' | 'pay_on_pickup';
 export type PaymentState = 'pending' | 'confirmed' | 'cancelled' | 'rejected' | 'expired' | 'refunded';
@@ -146,6 +151,7 @@ export interface CartQuote {
   total: number | null;
   needsConfirmation: boolean;
   demo: boolean;
+  catalogOrderBlocked?: boolean;
 }
 
 export interface AdminAuditEntry {

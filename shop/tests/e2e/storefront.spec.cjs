@@ -446,6 +446,27 @@ test('оформление проверяет поля и выполняет д�
   await noOverflow(page);
 });
 
+test('тройной синхронный клик отправляет один запрос заказа', async ({ page }) => {
+  await page.goto(`/product/${PACK}`);
+  await добавитьВКорзину(page);
+  await page.goto('/cart');
+  await page.getByLabel('Ваше имя', { exact: true }).fill('Локальный тест');
+  await page.getByLabel('Телефон', { exact: true }).fill('+79991234567');
+  await page.locator('#checkout-consent').check();
+  const submit = page.getByRole('button', { name: 'Оформить демо-заказ', exact: true });
+  await готовККлику(submit, 'тройной клик по оформлению');
+  let posts = 0;
+  await page.route('**/api/orders', async (route) => {
+    posts += 1;
+    await route.continue();
+  });
+  const navigation = page.waitForURL(/\/order\/NH-[A-F0-9]+$/);
+  await submit.evaluate((element) => { element.click(); element.click(); element.click(); });
+  await navigation;
+  await page.unroute('**/api/orders');
+  assert.equal(posts, 1, 'окно между проверкой ref и асинхронным digest пропустило повторные POST');
+});
+
 test('две вкладки оформляют один и тот же заказ по общему idempotency-key', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop', 'серверная идемпотентность не зависит от viewport');
   await context.setExtraHTTPHeaders({ 'x-forwarded-for': '203.0.113.240' });
@@ -500,6 +521,21 @@ test('зависший расчёт корзины получает таймау
   await page.clock.fastForward(13000);
   await expect(page.locator('.form-status-box.error').filter({ hasText: 'Расчёт не ответил за 12 секунд' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Повторить расчёт' })).toBeVisible();
+});
+
+test('сбой настроенной 1С объясняет резервные цены и запрещает оформление', async ({ page }) => {
+  await page.goto(`/product/${PACK}`);
+  await добавитьВКорзину(page);
+  await page.route('**/api/cart', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.quote.catalogOrderBlocked = true;
+    body.quote.demo = false;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto('/cart');
+  await expect(page.getByText(/Оформление временно недоступно.*1С/)).toBeVisible();
+  await expect(page.locator('.checkout-form button[type="submit"]')).toBeDisabled();
 });
 
 test('фоновое обновление админки не блокирует ввод веса', async ({ page, request }) => {
@@ -652,6 +688,10 @@ test('оплата при получении подтверждается без
   await expect(paidCard).toContainText('Оплата при получении отмечена.');
   await expect(paidCard).toContainText('Оплачен');
   await expect(paidCard.getByRole('button', { name: 'Возврат в Т-Банке', exact: true })).toHaveCount(0);
+  await paidCard.getByRole('button', { name: 'Отметить выполненным', exact: true }).click();
+  await expect(paidCard).toContainText('Выполнен');
+  await page.goto(`/order/${order.orderId}?token=${order.accessToken}`);
+  await expect(page.getByRole('heading', { name: 'Заказ выполнен', exact: true })).toBeVisible();
 });
 
 test('админка требует ручную сверку перед повтором возврата и закрывающего чека', async ({ page, request }, info) => {

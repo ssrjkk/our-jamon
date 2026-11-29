@@ -13,6 +13,7 @@ const statuses: Record<Order['status'], { className: string; label: string }> = 
   awaiting_confirmation: { className: 'aw', label: 'На согласовании' },
   awaiting_payment: { className: 'ap', label: 'Ожидает оплаты' },
   paid: { className: 'paid', label: 'Оплачен' },
+  fulfilled: { className: 'paid', label: 'Выполнен' },
   cancelled: { className: 'cancelled', label: 'Отменён' },
 };
 const dateTime = (value: string) => new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Moscow' }).format(new Date(value));
@@ -311,7 +312,7 @@ export default function AdminClient() {
         {orders.map((order) => {
           const status = statuses[order.status];
           const confirming = order.status === 'awaiting_confirmation';
-          const closed = order.status === 'paid' || order.status === 'cancelled';
+          const closed = order.status === 'paid' || order.status === 'fulfilled' || order.status === 'cancelled';
           const canCancel = !closed && (order.demo || activePaymentIdsOf(order).length === 0);
           const refundIds = order.refundPaymentIds ?? [];
           const outstandingRefundIds = refundIds.filter((id) => !order.refundedPaymentIds?.includes(id));
@@ -378,7 +379,7 @@ export default function AdminClient() {
                 ? <p className="form-status-box">Заказ готов к оплате при получении. Банковская ссылка не требуется.</p>
                 : <p className={'form-status-box' + (order.paymentError ? ' error' : '')}>{order.paymentError ? 'Ошибка создания оплаты. Заказ сохранён; создание ссылки можно повторить.' : order.paymentInitAt ? 'Создание платёжной ссылки выполняется. Обновите заказ; если попытка зависла, повторите её позже.' : order.paymentUrl ? 'Ссылка на оплату готова. Передайте покупателю страницу заказа вручную.' : 'Платёжная ссылка пока не создана.'}</p>)}
               {!order.demo && <div className="admin-sync-status"><p className="checkout-hint">{order.onecSyncError ? `Не удалось синхронизировать с 1С (${order.onecSyncError}). Можно повторить вручную.` : order.onecSyncedAt ? `Синхронизировано с 1С: ${dateTime(order.onecSyncedAt)}.` : 'Синхронизация с 1С ожидает подтверждения.'}</p></div>}
-              {order.status === 'paid' && <p className="checkout-hint">{order.demo ? 'Демо-оплата подтверждена; реальной отправки нет.' : order.paymentMethod === 'pay_on_pickup' ? 'Оплата при получении отмечена. Отправка ещё не подтверждена.' : 'Банк подтвердил оплату. Отправка ещё не подтверждена; возврат выполняется через Т-Банк.'}</p>}
+              {(order.status === 'paid' || order.status === 'fulfilled') && <p className="checkout-hint">{order.status === 'fulfilled' ? 'Заказ выдан покупателю. После выдачи ПДн обезличиваются по сроку хранения.' : order.demo ? 'Демо-оплата подтверждена; реальной отправки нет.' : order.paymentMethod === 'pay_on_pickup' ? 'Оплата при получении отмечена. Отправка ещё не подтверждена.' : 'Банк подтвердил оплату. Отправка ещё не подтверждена; возврат выполняется через Т-Банк.'}</p>}
               {operationRunning && <p className="form-status-box" role="status">{paymentOperation?.kind === 'refund' ? 'Выполняется возврат в Т-Банке. Не повторяйте операцию.' : 'Отправляется закрывающий чек. Не повторяйте операцию.'}</p>}
               {operationNeedsReview && <p className="form-status-box error" role="alert">{paymentOperation?.kind === 'refund' ? 'Результат возврата не подтверждён. Проверьте кабинет Т-Банка; заказ отменён только после возврата всех платежей.' : 'Результат отправки закрывающего чека не подтверждён. Проверьте кабинет Т-Банка перед повтором.'}</p>}
               {outstandingRefundIds.length > 0 && <p className="form-status-box error" role="alert">Банк подтвердил дополнительную оплату по ссылке {outstandingRefundIds.join(', ')}. Эти деньги нужно вернуть; заказ остаётся в текущем статусе до завершения возврата.</p>}
@@ -394,12 +395,13 @@ export default function AdminClient() {
                 }}>Повторить создание оплаты</button>}
                 {!order.demo && (order.onecSyncError || !order.onecSyncedAt) && <button type="button" className="btn-secondary" disabled={disabled} onClick={() => { void act(order.id, { action: 'sync-onec' }); }}>Синхронизировать с 1С</button>}
                 {order.status === 'awaiting_payment' && order.paymentMethod === 'pay_on_pickup' && <button type="button" className="btn-primary" disabled={disabled} onClick={() => { void act(order.id, { action: 'mark-pickup-paid' }); }}>Оплачен при получении</button>}
-                {order.status === 'paid' && !order.closingReceiptSentAt && order.paymentMethod !== 'pay_on_pickup' && <button type="button" className="btn-secondary" disabled={disabled || operationRunning || (operationNeedsReview && paymentOperation?.kind !== 'closing_receipt')} onClick={() => {
+                {order.status === 'paid' && <button type="button" className="btn-primary" disabled={disabled} onClick={() => { void act(order.id, { action: 'fulfill' }); }}>Отметить выполненным</button>}
+                {(order.status === 'paid' || order.status === 'fulfilled') && !order.closingReceiptSentAt && order.paymentMethod !== 'pay_on_pickup' && <button type="button" className="btn-secondary" disabled={disabled || operationRunning || (operationNeedsReview && paymentOperation?.kind !== 'closing_receipt')} onClick={() => {
                   const review = operationNeedsReview && paymentOperation?.kind === 'closing_receipt';
                   if (review && !window.confirm(`Результат отправки чека по заказу № ${order.id} не подтверждён. Сначала проверьте кабинет Т-Банка. Повторить только если чека там нет?`)) return;
                   void act(order.id, { action: 'closing-receipt', ...(review ? { retryConfirmed: true } : {}) });
                 }}>{operationNeedsReview && paymentOperation?.kind === 'closing_receipt' ? 'Проверить и повторить чек' : 'Закрывающий чек ФФД 1.2'}</button>}
-                {((order.status === 'paid' && order.paymentMethod !== 'pay_on_pickup') || outstandingRefundIds.length > 0) && <button type="button" className="btn-secondary" disabled={disabled || operationRunning || (operationNeedsReview && paymentOperation?.kind !== 'refund')} onClick={() => {
+                {(((order.status === 'paid' || order.status === 'fulfilled') && order.paymentMethod !== 'pay_on_pickup') || outstandingRefundIds.length > 0) && <button type="button" className="btn-secondary" disabled={disabled || operationRunning || (operationNeedsReview && paymentOperation?.kind !== 'refund')} onClick={() => {
                   const review = operationNeedsReview && paymentOperation?.kind === 'refund';
                   if (window.confirm(review ? `Результат возврата по заказу № ${order.id} не подтверждён. Сначала проверьте кабинет Т-Банка. Повторить только если деньги не возвращены?` : `Выполнить возврат всех платежей по заказу № ${order.id} через Т-Банк?`)) void act(order.id, { action: 'refund-payment', ...(review ? { retryConfirmed: true } : {}) });
                 }}>{operationNeedsReview && paymentOperation?.kind === 'refund' ? 'Проверить и повторить возврат' : 'Возврат в Т-Банке'}</button>}

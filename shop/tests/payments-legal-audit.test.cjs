@@ -192,6 +192,21 @@ test('оплата при получении не создаёт платёж и
   assert.equal(bankCalls, 0);
 }));
 
+test('оплаченный заказ отмечается выполненным и остаётся доступен для фискальных действий', () => withSystem(async (s) => {
+  const order = await paidOrder(s);
+  await login(s);
+  const fulfilled = await patch(s, order.id, { action: 'fulfill' });
+  assert.equal(fulfilled.status, 200);
+  assert.equal(fulfilled.body.order.status, 'fulfilled');
+  assert.equal((await patch(s, order.id, { action: 'fulfill' })).status, 409, 'повторная отметка выполнения принята');
+  assert.equal((await patch(s, order.id, { action: 'cancel' })).status, 409, 'выполненный заказ отменён без возврата');
+  global.fetch = async () => ({ ok: true, json: async () => ({ Success: true }) });
+  assert.equal((await patch(s, order.id, { action: 'closing-receipt' })).status, 200, 'после выполнения нельзя закрыть чек');
+  const unpaid = orderFields({ id: 'NH-FULFILL-UNPAID', status: 'awaiting_payment', paidPaymentId: undefined, paymentIds: undefined, paymentId: undefined, paymentUrl: undefined });
+  await s.load('lib/orders.ts').saveOrder(unpaid);
+  assert.equal((await patch(s, unpaid.id, { action: 'fulfill' })).status, 409, 'неоплаченный заказ отмечен выполненным');
+}, { env: LIVE_ENV }));
+
 test('Т-Банк: демо поддерживает СБП QR, возврат и закрывающий чек без сети', () => withSystem(async (s) => {
   const tbank = s.load('lib/tbank.ts');
   const qr = await tbank.fetchTbankSbpQr('DEMO-QR-1');
@@ -270,6 +285,39 @@ test('Т-Банк: закрывающий чек идёт без /v2 и сохр
   assert.equal(receipt.Items.find((item) => item.Name === 'Доставка').Tax, 'vat22');
   assert.equal(receipt.Items.reduce((sum, item) => sum + item.Amount, 0), 150000);
 }, { env: LIVE_ENV }));
+
+// Артикулы живой выгрузки 1С отсутствуют во встроенном прайсе, поэтому группа товара
+// должна приходить вместе с позицией корзины. Пока ставка искалась только по PRODUCTS,
+// сыр из боевой выгрузки уходил в чек под общим НДС вместо льготного — фискальная
+// ошибка, которую тест на встроенных id поймать не мог.
+test('Т-Банк: льготный НДС сыра считается по группе живой выгрузки 1С', () => withSystem(async (s) => {
+  const liveCatalog = [
+    { id: 'onec-cheese-9', code: 'CZ-9', category: 'cheese', kind: 'pack', title: 'Сыр Сальково', description: 'из выгрузки 1С', pricePerKg: 90000, agingMonths: null, pieces: [], packs: [{ label: '200 г', weightG: 200, price: 1800 }] },
+    { id: 'onec-ham-9', code: 'HM-9', category: 'sliced', kind: 'pack', title: 'Хамон резаный', description: 'из выгрузки 1С', pricePerKg: 120000, agingMonths: 16, pieces: [], packs: [{ label: '100 г', weightG: 100, price: 1200 }] },
+  ];
+  let calls = [];
+  global.fetch = async (url, options = {}) => {
+    const target = String(url).replace(/\/+$/, '');
+    if (target === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products: liveCatalog }) };
+    if (target === 'https://securepay.tinkoff.ru/cashbox/SendClosingReceipt') {
+      calls.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ Success: true }) };
+    }
+    throw new Error('Unexpected external endpoint: ' + url);
+  };
+  const checkout = s.load('lib/checkout.ts');
+  const quote = await checkout.quoteCart([
+    { productId: 'onec-cheese-9', kind: 'pack', packIdx: 0, qty: 1 },
+    { productId: 'onec-ham-9', kind: 'pack', packIdx: 0, qty: 1 },
+  ], 'pickup');
+  assert.equal(quote.items[0].category, 'cheese', 'корзина не сохранила группу позиции');
+  const result = await s.load('lib/tbank.ts').sendTbankClosingReceipt({
+    paymentId: 'PAY-1', customerPhone: '+79991234567', items: quote.items, amountRub: quote.total,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].Receipt.Items.map((item) => [item.Name, item.Tax]), [['Сыр Сальково', 'vat10'], ['Хамон резаный', 'vat22']]);
+}, { env: { ...LIVE_ENV, ONEC_API_URL: 'https://catalog.example.test' } }));
 
 test('завершение возврата не скрывает новый платёж, появившийся перед записью', () => withSystem(async (s) => {
   const order = await paidOrder(s);

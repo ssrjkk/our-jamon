@@ -20,6 +20,10 @@ test('Compose держит app в приватной сети, SQLite в том�
   assert.match(compose, /- "443:443"/);
   assert.match(compose, /condition: service_healthy/);
   assert.match(compose, /restart: unless-stopped/);
+  assert.match(compose, /read_only: true/, 'app пишет в корень контейнера');
+  assert.match(compose, /tmpfs:[\s\S]*?\/tmp/, 'app не получил изолированный /tmp');
+  assert.match(compose, /cap_drop:[\s\S]*?- ALL/, 'app сохраняет capabilities по умолчанию');
+  assert.match(compose, /no-new-privileges:true/, 'app не запретил повышение привилегий');
   assert.match(compose, /max-size: "10m"/);
   assert.match(compose, /TRUST_PROXY_HEADERS: "1"/);
 });
@@ -49,10 +53,18 @@ test('production deploy запускается только после успе�
   assert.match(workflow, /vars\.DEPLOY_ENABLED == 'true'/);
   assert.match(workflow, /echo "VPS_PORT=\$\{VPS_PORT:-22\}" >> "\$GITHUB_ENV"/);
   assert.match(workflow, /sort_by\(\.id\) \| last/);
-  const codeql = fs.readFileSync(path.join(repo, '.github', 'workflows', 'codeql.yml'), 'utf8');
-  assert.match(codeql, /name: CodeQL/);
-  assert.match(codeql, /name: Analyze \(\$\{\{ matrix\.language \}\}\)/);
-  assert.match(codeql, /language: \[actions, javascript-typescript\]/);
+  const codeql = fs.readFileSync(path.join(repo, '.github', 'workflows', 'ci.yml'), 'utf8');
+  assert.match(codeql, /analyze-actions:/, 'CodeQL actions не входит в CI');
+  assert.match(codeql, /analyze-javascript-typescript:/, 'CodeQL JavaScript/TypeScript не входит в CI');
+  assert.match(codeql, /name: Analyze \(actions\)/);
+  assert.match(codeql, /name: Analyze \(javascript-typescript\)/);
+  assert.match(codeql, /languages: actions/);
+  assert.match(codeql, /languages: javascript-typescript/);
+  assert.match(codeql, /security-events: write/);
+  assert.match(codeql, /needs: \[analyze-actions, analyze-javascript-typescript\]/, 'обязательный gates не зависит от CodeQL');
+  assert.match(codeql, /if: \$\{\{ always\(\) \}\}/, 'gates может быть пропущен вместо честного fail при отказе CodeQL');
+  assert.match(codeql, /needs\.analyze-actions\.result/, 'gates не проверяет результат CodeQL actions');
+  assert.match(codeql, /needs\.analyze-javascript-typescript\.result/, 'gates не проверяет результат CodeQL JavaScript');
   assert.match(workflow, /checks: read/);
   assert.match(workflow, /packages: write/);
   assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
@@ -65,6 +77,17 @@ test('production deploy запускается только после успе�
   assert.match(workflow, /ghcr\.io\/\$\{\{ github\.repository \}\}:\$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
   assert.match(workflow, /bash '\$RELEASE_DIR\/deploy\.sh'/);
   assert.doesNotMatch(workflow, /workflow_dispatch:/);
+});
+
+test('production env validation rejects request-time configuration errors before SSH', () => {
+  const workflow = fs.readFileSync(path.join(repo, '.github', 'workflows', 'deploy.yml'), 'utf8');
+  assert.match(workflow, /for key in 'FREE_DELIVERY_FROM', 'DELIVERY_CDEK_RUB', 'DELIVERY_YANDEX_RUB', 'DELIVERY_DRIVEE_RUB'/,
+    'непроверенные тарифы доставки доедут до запросов и уронят корзину');
+  assert.match(workflow, /must be a non-negative integer/, 'отрицательная или дробная сумма не названа ошибкой деплоя');
+  assert.match(workflow, /RESERVATION_TTL_HOURS must be a positive integer/, 'TTL резерва не проверяется до запуска');
+  assert.match(workflow, /MAX_UNPAID_RESERVED_PIECES must be a positive integer/, 'лимит резервов не проверяется до запуска');
+  assert.match(workflow, /TBANK_VAT must be one of/, 'неизвестная ставка НДС не проверяется до выписки чека');
+  assert.match(workflow, /ONEC_API_URL must be an absolute HTTPS URL without credentials/, 'битый адрес 1С не проверяется до публикации');
 });
 
 test('deploy script проверяет health и откатывает образ вместе с Compose и Caddy', () => {
@@ -120,7 +143,7 @@ test('restore drill запускает изолированное приложе
   const backup = path.join(dir, 'orders.sqlite');
   const db = new sqlite.DatabaseSync(backup);
   db.exec('PRAGMA foreign_keys = ON; CREATE TABLE orders (id TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE reservations (order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE);');
-  db.prepare('INSERT INTO orders VALUES (?, ?)').run('NH-RESTORE', '{"status":"paid"}');
+  db.prepare('INSERT INTO orders VALUES (?, ?)').run('NH-RESTORE', JSON.stringify({ id: 'NH-RESTORE', status: 'paid', items: [] }));
   db.prepare('INSERT INTO reservations VALUES (?)').run('NH-RESTORE');
   db.close();
   fs.writeFileSync(path.join(dir, 'server.js'), `require('node:http').createServer((request, response) => { response.writeHead(request.url === '/api/health' ? 200 : 404, { 'content-type': 'application/json' }); response.end(JSON.stringify(request.url === '/api/health' ? { status: 'ok', database: 'ok' } : {})); }).listen(Number(process.env.PORT), '127.0.0.1');\n`);
@@ -132,6 +155,12 @@ test('restore drill запускает изолированное приложе
       stdio: 'pipe',
     });
     assert.match(output, /Restore drill passed: 1 orders, integrity and health OK/);
+    const corrupted = new sqlite.DatabaseSync(backup);
+    corrupted.prepare('UPDATE orders SET payload = ? WHERE id = ?').run('{', 'NH-RESTORE');
+    corrupted.close();
+    assert.throws(() => execFileSync(process.execPath, [path.join(root, 'scripts', 'verify-orders-backup.mjs'), backup], {
+      cwd: dir, encoding: 'utf8', timeout: 90000, stdio: 'pipe',
+    }), /Invalid order JSON/, 'restore-drill пропустил битый payload заказа');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -150,6 +179,8 @@ test('monitor повторяет алерты, не теряет состоян�
   assert.match(script, /Наш Хамон: сайт снова отвечает OK/);
   assert.match(script, /Наш Хамон: сайт не отвечает OK/);
   assert.match(alerts, /api\.telegram\.org\/bot/);
+  assert.match(alerts, /--config -/, 'URL с Telegram-токеном должен приходить через stdin curl');
+  assert.doesNotMatch(alerts, /curl[^\n]*bot\$\{TELEGRAM_BOT_TOKEN\}/, 'Telegram-токен светится в argv процесса');
   assert.match(alerts, /"ok"\[\[:space:\]\]\*:\[\[:space:\]\]\*true/);
   assert.doesNotMatch(alerts, /\|\| true/);
 });
