@@ -9,3 +9,7 @@ hamon shop 1c.pdf
 test-results/
 _check2.js
 /demo-dist/
+/deploy/.env
+/deploy/backup.env
+/deploy/monitor.env
+/deploy/current-image

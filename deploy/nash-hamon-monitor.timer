@@ -1,0 +1,11 @@
+[Unit]
+Description=Наш Хамон — public healthcheck every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=nash-hamon-monitor.service
+
+[Install]
+WantedBy=timers.target

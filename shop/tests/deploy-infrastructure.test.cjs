@@ -1,0 +1,198 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const sqlite = require('node:sqlite');
+const { execFileSync } = require('node:child_process');
+const { root } = require('./helpers.cjs');
+
+const repo = path.join(root, '..');
+const deploy = path.join(repo, 'deploy');
+const read = (name) => fs.readFileSync(path.join(deploy, name), 'utf8');
+
+test('Compose держит app в приватной сети, SQLite в томе, а наружу выводит только Caddy', () => {
+  const compose = read('docker-compose.yml');
+  assert.match(compose, /container_name: nash-hamon/);
+  assert.match(compose, /nash-hamon-data:\/app\/data/);
+  assert.match(compose, /expose:\s*\n\s*- "3000"/);
+  assert.doesNotMatch(compose, /- "3000:3000"/);
+  assert.match(compose, /- "80:80"/);
+  assert.match(compose, /- "443:443"/);
+  assert.match(compose, /condition: service_healthy/);
+  assert.match(compose, /restart: unless-stopped/);
+  assert.match(compose, /max-size: "10m"/);
+  assert.match(compose, /TRUST_PROXY_HEADERS: "1"/);
+});
+
+test('Caddy выдаёт TLS, перезаписывает proxy headers и скрывает токены в логах', () => {
+  const caddy = read('Caddyfile');
+  assert.match(caddy, /email \{\$CADDY_EMAIL\}/);
+  assert.match(caddy, /\{\$DOMAIN\}/);
+  assert.match(caddy, /reverse_proxy app:3000/);
+  assert.match(caddy, /header_up X-Forwarded-For \{http\.request\.remote\.host\}/);
+  assert.match(caddy, /header_up X-Real-IP \{http\.request\.remote\.host\}/);
+  assert.match(caddy, /max_size 1MB/);
+  assert.match(caddy, /Strict-Transport-Security/);
+  assert.match(caddy, /request>uri query/);
+  assert.match(caddy, /replace token REDACTED/);
+  assert.match(caddy, /replace ticket REDACTED/);
+  assert.match(caddy, /mode 0600/);
+  assert.match(caddy, /roll_size 10MiB/);
+});
+
+test('production deploy запускается только после успешного CI и использует SHA-образ', () => {
+  const workflow = fs.readFileSync(path.join(repo, '.github', 'workflows', 'deploy.yml'), 'utf8');
+  assert.match(workflow, /workflow_run:/);
+  assert.match(workflow, /workflows: \["CI"\]/);
+  assert.match(workflow, /types: \[completed\]/);
+  assert.match(workflow, /branches: \[main\]/);
+  assert.match(workflow, /vars\.DEPLOY_ENABLED == 'true'/);
+  assert.match(workflow, /echo "VPS_PORT=\$\{VPS_PORT:-22\}" >> "\$GITHUB_ENV"/);
+  assert.match(workflow, /sort_by\(\.id\) \| last/);
+  const codeql = fs.readFileSync(path.join(repo, '.github', 'workflows', 'codeql.yml'), 'utf8');
+  assert.match(codeql, /name: CodeQL/);
+  assert.match(codeql, /name: Analyze \(\$\{\{ matrix\.language \}\}\)/);
+  assert.match(codeql, /language: \[actions, javascript-typescript\]/);
+  assert.match(workflow, /checks: read/);
+  assert.match(workflow, /packages: write/);
+  assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
+  assert.match(workflow, /github\.event\.workflow_run\.event == 'push'/);
+  assert.match(workflow, /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/);
+  assert.match(workflow, /github\.event\.workflow_run\.head_branch == 'main'/);
+  assert.match(workflow, /Require production URL and green CodeQL/);
+  assert.match(workflow, /for check in 'Analyze \(actions\)' 'Analyze \(javascript-typescript\)'/);
+  assert.match(workflow, /SHOP_URL=\$\{\{ vars\.PRODUCTION_URL \}\}/);
+  assert.match(workflow, /ghcr\.io\/\$\{\{ github\.repository \}\}:\$\{\{ github\.event\.workflow_run\.head_sha \}\}/);
+  assert.match(workflow, /bash '\$RELEASE_DIR\/deploy\.sh'/);
+  assert.doesNotMatch(workflow, /workflow_dispatch:/);
+});
+
+test('deploy script проверяет health и откатывает образ вместе с Compose и Caddy', () => {
+  const script = read('deploy.sh');
+  assert.match(script, /current-image/);
+  assert.match(script, /PREVIOUS_COMPOSE/);
+  assert.match(script, /PREVIOUS_CADDY/);
+  assert.match(script, /docker compose -p nash-hamon pull app caddy/);
+  assert.match(script, /\/api\/health/);
+  assert.match(script, /export SHOP_IMAGE="\$previous"/);
+  assert.match(script, /healthcheck failed after deploy/);
+  assert.match(script, /systemd units differ from release/);
+  assert.match(script, /provision-vps\.sh as root/);
+});
+
+test('backup защищает ПДн, требует offsite копию и применяет retention после проверки', () => {
+  const script = read('backup.sh');
+  assert.match(script, /umask 077/);
+  assert.match(script, /install -d -m 700/);
+  assert.match(script, /chmod 600/);
+  assert.match(script, /node scripts\/backup-orders\.mjs/);
+  assert.match(script, /docker cp/);
+  assert.match(script, /restore-test\.sh/);
+  assert.match(script, /RCLONE_REMOTE is required for offsite backups/);
+  assert.match(script, /export RCLONE_CONFIG/);
+  assert.match(script, /rclone config not found/);
+  assert.match(script, /rclone copyto/);
+  assert.match(script, /rclone check/);
+  assert.match(script, /rclone delete --min-age/);
+  assert.match(script, /rclone copyto[\s\S]*rclone check[\s\S]*rclone delete[\s\S]*mv "\$STAGED_FILE" "\$BACKUP_FILE"/);
+  assert.match(script, /-mtime \+"\$RETENTION_DAYS"/);
+  assert.match(script, /flock -n 9/);
+});
+
+test('restore drill запускает изолированное приложение и сверяет целостность и число заказов', () => {
+  const wrapper = read('restore-test.sh');
+  const verifier = fs.readFileSync(path.join(root, 'scripts', 'verify-orders-backup.mjs'), 'utf8');
+  const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+  assert.match(wrapper, /--network none/);
+  assert.match(wrapper, /--cap-drop=ALL/);
+  assert.match(wrapper, /--cap-add=CHOWN/);
+  assert.match(wrapper, /--cap-add=SETUID/);
+  assert.match(wrapper, /--cap-add=SETGID/);
+  assert.match(wrapper, /verify-orders-backup\.mjs/);
+  assert.match(dockerfile, /COPY .*verify-orders-backup\.mjs/);
+  assert.match(verifier, /PRAGMA quick_check/);
+  assert.match(verifier, /PRAGMA foreign_key_check/);
+  assert.match(verifier, /\/api\/health/);
+  assert.match(verifier, /Order count changed during restore/);
+
+  fs.mkdirSync(path.join(root, 'test-results'), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, 'test-results', 'restore-drill-'));
+  const backup = path.join(dir, 'orders.sqlite');
+  const db = new sqlite.DatabaseSync(backup);
+  db.exec('PRAGMA foreign_keys = ON; CREATE TABLE orders (id TEXT PRIMARY KEY, payload TEXT NOT NULL); CREATE TABLE reservations (order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE);');
+  db.prepare('INSERT INTO orders VALUES (?, ?)').run('NH-RESTORE', '{"status":"paid"}');
+  db.prepare('INSERT INTO reservations VALUES (?)').run('NH-RESTORE');
+  db.close();
+  fs.writeFileSync(path.join(dir, 'server.js'), `require('node:http').createServer((request, response) => { response.writeHead(request.url === '/api/health' ? 200 : 404, { 'content-type': 'application/json' }); response.end(JSON.stringify(request.url === '/api/health' ? { status: 'ok', database: 'ok' } : {})); }).listen(Number(process.env.PORT), '127.0.0.1');\n`);
+  try {
+    const output = execFileSync(process.execPath, [path.join(root, 'scripts', 'verify-orders-backup.mjs'), backup], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 90000,
+      stdio: 'pipe',
+    });
+    assert.match(output, /Restore drill passed: 1 orders, integrity and health OK/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('monitor повторяет алерты, не теряет состояние и проверяет свежесть backup', () => {
+  const script = read('monitor.sh');
+  const alerts = read('alerts.sh');
+  assert.match(script, /MONITOR_URL/);
+  assert.match(script, /send_telegram "\$message"/);
+  assert.match(script, /STATE_EXISTS/);
+  assert.match(script, /elapsed >= interval/);
+  assert.match(script, /DOWN_ALERT_INTERVAL_MINUTES/);
+  assert.match(script, /BACKUP_MAX_AGE_HOURS/);
+  assert.match(script, /orders-\*\.sqlite/);
+  assert.match(script, /Наш Хамон: сайт снова отвечает OK/);
+  assert.match(script, /Наш Хамон: сайт не отвечает OK/);
+  assert.match(alerts, /api\.telegram\.org\/bot/);
+  assert.match(alerts, /"ok"\[\[:space:\]\]\*:\[\[:space:\]\]\*true/);
+  assert.doesNotMatch(alerts, /\|\| true/);
+});
+
+test('systemd timers и OnFailure доставляют alerts о backup, health и сбоях сервисов', () => {
+  assert.match(read('nash-hamon-backup.timer'), /OnCalendar=\*-\*-\* 03:30:00/);
+  assert.match(read('nash-hamon-monitor.timer'), /OnUnitActiveSec=5min/);
+  assert.match(read('nash-hamon-backup.service'), /ExecStart=\/opt\/nash-hamon\/backup\.sh/);
+  assert.match(read('nash-hamon-backup.service'), /TimeoutStartSec=15min/);
+  assert.match(read('nash-hamon-backup.service'), /OnFailure=nash-hamon-alert@nash-hamon-backup\.service/);
+  assert.match(read('nash-hamon-monitor.service'), /ExecStart=\/opt\/nash-hamon\/monitor\.sh/);
+  assert.match(read('nash-hamon-monitor.service'), /OnFailure=nash-hamon-alert@nash-hamon-monitor\.service/);
+  assert.match(read('nash-hamon-alert@.service'), /ExecStart=\/opt\/nash-hamon\/alert-failure\.sh %i\.service/);
+});
+
+test('provision создаёт deploy-пользователя и не меняет права системного каталога systemd', () => {
+  const script = read('provision-vps.sh');
+  assert.match(script, /useradd --create-home --shell \/bin\/bash "\$DEPLOY_USER"/);
+  assert.match(script, /usermod -aG docker "\$DEPLOY_USER"/);
+  assert.match(script, /apt-get install -y .*util-linux/);
+  assert.match(script, /install -d -m 700 "\$ROOT" \/var\/backups\/nash-hamon/);
+  assert.match(script, /mkdir -p \/etc\/systemd\/system/);
+  assert.doesNotMatch(script, /install -d -m 700[^\n]*\/etc\/systemd\/system/);
+});
+
+test('shell-скрипты деплоя синтаксически корректны', () => {
+  for (const name of ['deploy.sh', 'backup.sh', 'monitor.sh', 'provision-vps.sh', 'restore-test.sh', 'alerts.sh', 'alert-failure.sh']) {
+    execFileSync('bash', ['-n', path.join(deploy, name)]);
+  }
+});
+
+test('env-примеры не содержат боевых секретов и используют явные placeholders', () => {
+  for (const name of ['.env.example', 'backup.env.example', 'monitor.env.example']) {
+    const text = read(name);
+    assert.doesNotMatch(text, /(?:TBANK_PASSWORD|ADMIN_PASSWORD|TELEGRAM_BOT_TOKEN|ONEC_TOKEN)=\S+/);
+    assert.doesNotMatch(text, /ghp_[A-Za-z0-9]{20,}/);
+  }
+  assert.match(read('.env.example'), /SHOP_MODE=live/);
+  assert.match(read('.env.example'), /TRUST_PROXY_HEADERS=1/);
+  assert.match(read('backup.env.example'), /BACKUP_DIR=\/var\/backups\/nash-hamon/);
+  assert.match(read('backup.env.example'), /RCLONE_CONFIG=\/root\/\.config\/rclone\/rclone\.conf/);
+  assert.match(read('backup.env.example'), /RCLONE_REMOTE_RETENTION_DAYS=90/);
+  assert.match(read('monitor.env.example'), /BACKUP_MAX_AGE_HOURS=30/);
+  const ignored = execFileSync('git', ['check-ignore', '--no-index', 'deploy/.env', 'deploy/backup.env', 'deploy/monitor.env', 'deploy/current-image'], { cwd: repo, encoding: 'utf8' }).trim().split(/\r?\n/);
+  assert.equal(ignored.length, 4);
+});

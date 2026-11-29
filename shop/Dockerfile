@@ -27,6 +27,7 @@ COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/scripts/backup-orders.mjs ./scripts/backup-orders.mjs
+COPY --from=builder --chown=node:node /app/scripts/verify-orders-backup.mjs ./scripts/verify-orders-backup.mjs
 USER node
 VOLUME ["/app/data"]
 EXPOSE 3000
