@@ -49,7 +49,10 @@ export async function POST(req: NextRequest) {
   if (rawPaymentMethod !== 'card' && rawPaymentMethod !== 'sbp' && rawPaymentMethod !== 'pay_on_pickup') {
     return NextResponse.json({ error: 'Выберите доступный способ оплаты.' }, { status: 400 });
   }
-  const paymentMethod: PaymentMethod = rawPaymentMethod === 'pay_on_pickup' && body.deliveryId !== 'pickup' ? 'card' : rawPaymentMethod;
+  if (rawPaymentMethod === 'pay_on_pickup' && body.deliveryId !== 'pickup') {
+    return NextResponse.json({ error: 'Оплата при получении доступна только для самовывоза.' }, { status: 400 });
+  }
+  const paymentMethod: PaymentMethod = rawPaymentMethod;
   const fingerprint = checkoutFingerprint({
     customer: { name: customer.name.trim(), phone: '+' + digits },
     deliveryId: body.deliveryId,
@@ -73,6 +76,9 @@ export async function POST(req: NextRequest) {
   }
   try {
     const quote = await quoteCart(body.items, body.deliveryId, address.trim());
+    if (quote.catalogOrderBlocked) {
+      return NextResponse.json({ error: 'Каталог 1С временно недоступен. Оформление приостановлено, чтобы не продать товар по резервному прайсу.', quote }, { status: 503 });
+    }
     if (!('expectedItemsSum' in body) || body.expectedItemsSum !== quote.itemsSum || !('expectedDeliveryCost' in body) || body.expectedDeliveryCost !== quote.delivery.cost) {
       return NextResponse.json({ error: 'Стоимость обновилась. Проверьте расчёт и отправьте заказ ещё раз.', quote }, { status: 409 });
     }

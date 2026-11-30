@@ -85,6 +85,16 @@ test('checkout idempotency returns one order and one consent row', () => withSys
   } finally { db.close(); }
 }));
 
+test('checkout fingerprint не зависит от locale и порядка коллизирующих ключей', () => withSystem(async (s) => {
+  const { checkoutFingerprint } = s.load('lib/idempotency.ts');
+  const composed = 'é';
+  const decomposed = 'e\u0301';
+  assert.equal(composed.localeCompare(decomposed), 0, 'мутационный кейс потерял коллизию в текущем locale');
+  const left = { [composed]: 1, [decomposed]: 2, nested: { b: 2, a: 1 } };
+  const right = { nested: { a: 1, b: 2 }, [decomposed]: 2, [composed]: 1 };
+  assert.equal(checkoutFingerprint(left), checkoutFingerprint(right), 'одинаковый payload получил разные idempotency-key');
+}));
+
 test('late confirmed payment is saved when its piece was reassigned', () => withSystem(async (s) => {
   const orders = s.load('lib/orders.ts');
   const old = orderFields({ status: 'awaiting_payment', paidPaymentId: undefined, items: [{ uid: 'piece', productId: 'nf-00000213', title: 'Test cut', label: '300 г', price: 450, weightG: 300, pricePerKg: 1500, requiresWeightCheck: true, weightConfirmed: true, pieceId1c: 'PIECE-LATE', qty: 1 }] });
@@ -201,15 +211,48 @@ test('consent insert failure rolls back the order', () => withSystem(async (s) =
   assert.equal((await orders.readOrders()).length, 0);
 }));
 
-test('old customer PII is anonymized by retention', () => withSystem(async (s) => {
-  const old = orderFields({ createdAt: new Date(Date.now() - 2 * 86400000).toISOString() });
+test('retention сохраняет PII оплаченного заказа до выполнения и закрывает просроченные unpaid', () => withSystem(async (s) => {
   const orders = s.load('lib/orders.ts');
-  await orders.saveOrder(old);
-  await orders.mutateOrder(old.id, () => {});
-  const saved = await orders.getOrder(old.id);
+  const old = new Date(Date.now() - 30 * 86400000).toISOString();
+  const paid = orderFields({ id: 'NH-PII-PAID', createdAt: old });
+  await orders.saveOrder(paid);
+  await orders.mutateOrder(paid.id, () => {});
+  const kept = await orders.getOrder(paid.id);
+  assert.equal(kept.customer.name, 'Test customer', 'оплаченный невыполненный заказ потерял PII до выдачи');
+  assert.equal(kept.customer.phone, '+79991234567');
+  assert.equal(kept.piiAnonymizedAt, undefined);
+
+  const fulfilled = orderFields({ id: 'NH-PII-DONE', status: 'fulfilled', createdAt: old });
+  await orders.saveOrder(fulfilled);
+  await orders.mutateOrder(fulfilled.id, () => {});
+  const done = await orders.getOrder(fulfilled.id);
+  assert.equal(done.customer.name, '[удалено]');
+  assert.equal(done.customer.phone, '[удалено]');
+  assert.ok(done.piiAnonymizedAt);
+
+  const unpaid = orderFields({ id: 'NH-PII-UNPAID', status: 'awaiting_payment', createdAt: old, paidPaymentId: undefined, paymentIds: undefined, paymentId: undefined, paymentUrl: undefined });
+  await orders.saveOrder(unpaid);
+  await orders.mutateOrder(unpaid.id, () => {});
+  const closed = await orders.getOrder(unpaid.id);
+  assert.equal(closed.status, 'cancelled', 'просроченный неоплаченный заказ остался висеть');
+  assert.equal(closed.customer.name, '[удалено]');
+  assert.equal(closed.customer.phone, '[удалено]');
+}, { env: { PII_RETENTION_DAYS: '1' } }));
+
+// Чистка идёт лениво: между «срок вышел» и «запись реально стёрта» проходит столько
+// дней, сколько в магазин не заходили. Метка должна показывать второй момент, иначе
+// отчёт о хранении персональных данных рисует дату, которой ничего не происходило.
+test('retention фиксирует момент стирания, а не дату отсечки', () => withSystem(async (s) => {
+  const stale = orderFields({ status: 'fulfilled', createdAt: new Date(Date.now() - 30 * 86400000).toISOString() });
+  const orders = s.load('lib/orders.ts');
+  await orders.saveOrder(stale);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  await orders.mutateOrder(stale.id, () => {});
+  const saved = await orders.getOrder(stale.id);
   assert.equal(saved.customer.name, '[удалено]');
-  assert.equal(saved.customer.phone, '[удалено]');
-  assert.ok(saved.piiAnonymizedAt);
+  const stamp = Date.parse(saved.piiAnonymizedAt);
+  assert.ok(Number.isFinite(stamp), 'момент стирания не записан');
+  assert.ok(Math.abs(stamp - Date.now()) < 60000, `метка ${saved.piiAnonymizedAt} отстоит от текущего момента: записана дата отсечки`);
 }, { env: { PII_RETENTION_DAYS: '1' } }));
 
 test('bank return ticket is one-time and sets the order cookie', () => withSystem(async (s) => {
@@ -345,12 +388,30 @@ test('SQLite backup script creates a restorable copy', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Pages workflow publishes only after successful main CI', () => {
-  const workflow = fs.readFileSync(path.join(root, '..', '.github', 'workflows', 'pages.yml'), 'utf8');
+test('Pages workflow publishes only own successful main pushes', () => {
+  const workflow = fs.readFileSync(path.join(root, '..', '.github', 'workflows', 'pages.yml'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(workflow, /workflow_run:/);
   assert.match(workflow, /workflows:\s*\["CI"\]/);
-  assert.match(workflow, /conclusion == 'success'/);
+  assert.match(workflow, /checks: read/, 'Pages не может проверить CodeQL без checks:read');
   assert.doesNotMatch(workflow, /workflow_dispatch:/);
+  const lines = workflow.split('\n');
+  for (const job of ['demo', 'deploy']) {
+    const start = lines.findIndex((line) => line === `  ${job}:`);
+    assert.notEqual(start, -1, `Pages job is missing: ${job}`);
+    let end = lines.findIndex((line, index) => index > start && /^  \S/.test(line));
+    if (end === -1) end = lines.length;
+    const source = lines.slice(start, end).join('\n');
+    assert.match(source, /conclusion == 'success'/, `${job} is not gated on green CI`);
+    assert.match(source, /workflow_run\.event == 'push'/, `${job} accepts a pull_request workflow_run`);
+    assert.match(source, /workflow_run\.head_repository\.full_name == github\.repository/, `${job} accepts a fork head`);
+    assert.match(source, /workflow_run\.head_branch == 'main'/, `${job} accepts a non-main head`);
+    if (job === 'demo') {
+      assert.match(source, /Require green CodeQL/, 'Pages публикует артефакт до результата CodeQL');
+      assert.match(source, /for check in 'Analyze \(actions\)' 'Analyze \(javascript-typescript\)'/, 'Pages ждёт не оба языка CodeQL');
+      assert.match(source, /HEAD_SHA: \$\{\{ github\.event\.workflow_run\.head_sha \}\}/, 'Pages не фиксирует HEAD_SHA CodeQL');
+      assert.match(source, /commits\/\$\{HEAD_SHA\}\/check-runs/, 'Pages проверяет CodeQL не того коммита');
+    }
+  }
 });
 
 test('Pages artifact refuses a foreign directory even with a partial manifest', () => {

@@ -21,6 +21,7 @@ test('orderStatusRu: каждый статус заказа имеет русс�
   assert.equal(orderStatusRu('awaiting_confirmation'), 'Согласуем заказ');
   assert.equal(orderStatusRu('awaiting_payment'), 'Ожидает оплаты');
   assert.equal(orderStatusRu('paid'), 'Оплачен');
+  assert.equal(orderStatusRu('fulfilled'), 'Выполнен');
   assert.equal(orderStatusRu('cancelled'), 'Отменён');
 }));
 

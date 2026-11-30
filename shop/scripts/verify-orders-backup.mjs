@@ -17,7 +17,16 @@ function inspectDatabase(filename) {
     if (check.quick_check !== 'ok') throw new Error(`SQLite quick_check failed: ${check.quick_check}`);
     const violations = db.prepare('PRAGMA foreign_key_check').all();
     if (violations.length) throw new Error(`SQLite foreign_key_check failed: ${JSON.stringify(violations)}`);
-    return Number(db.prepare('SELECT COUNT(*) AS count FROM orders').get().count);
+    const rows = db.prepare('SELECT id, payload FROM orders').all();
+    for (const row of rows) {
+      const id = String(row.id);
+      let payload;
+      try { payload = JSON.parse(String(row.payload)); } catch { throw new Error(`Invalid order JSON: ${id}`); }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.id !== id
+        || !['awaiting_confirmation', 'awaiting_payment', 'paid', 'fulfilled', 'cancelled'].includes(payload.status)
+        || !Array.isArray(payload.items)) throw new Error(`Invalid order payload: ${id}`);
+    }
+    return rows.length;
   } finally {
     db.close();
   }

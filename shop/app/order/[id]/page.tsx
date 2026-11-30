@@ -33,7 +33,8 @@ export default async function OrderPage({ params, searchParams }: Props) {
   const order = await getAuthorizedOrder(id, token, clientAddress(await headers()));
   if (!order) notFound();
 
-  const paid = order.status === 'paid';
+  const paid = order.status === 'paid' || order.status === 'fulfilled';
+  const fulfilled = order.status === 'fulfilled';
   const confirming = order.status === 'awaiting_confirmation';
   const cancelled = order.status === 'cancelled';
   const weighted = order.items.filter((item) => item.requiresWeightCheck);
@@ -63,7 +64,7 @@ export default async function OrderPage({ params, searchParams }: Props) {
           <p className="form-status-box">Заказ отменён. Оплата на этой странице недоступна. Если это ошибка, свяжитесь с лавкой.</p>
         ) : (
           <section className="order-block" aria-labelledby="order-next-title">
-            <h2 id="order-next-title" className="checkout-title">{paid ? order.demo ? 'Демо-оплата подтверждена' : 'Оплата подтверждена' : confirming ? 'Сначала согласуем детали' : 'Заказ готов к оплате'}</h2>
+            <h2 id="order-next-title" className="checkout-title">{fulfilled ? 'Заказ выполнен' : paid ? order.demo ? 'Демо-оплата подтверждена' : 'Оплата подтверждена' : confirming ? 'Сначала согласуем детали' : 'Заказ готов к оплате'}</h2>
             <ol className="order-steps">
               <li className="order-step is-done">Заказ сохранён. Его состав и расчёт — ниже.</li>
               <li className={'order-step' + (!confirming && weightsConfirmed && order.delivery.cost !== null ? ' is-done' : '')}>

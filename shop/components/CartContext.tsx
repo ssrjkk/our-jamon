@@ -57,24 +57,30 @@ export function newLineUid(): string {
   return `${Date.now().toString(16)}${mix}-${uidSeq.toString(16)}`;
 }
 
-function loadLines(): { lines: CartLine[]; notice: string } {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { lines: [], notice: '' };
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return { lines: [], notice: 'Не удалось восстановить корзину. Добавьте товары заново.' };
-    const valid = parsed.filter((line): line is CartLine => line && typeof line === 'object'
-      && typeof line.uid === 'string' && typeof line.productId === 'string' && typeof line.title === 'string' && typeof line.label === 'string'
-      && Number.isSafeInteger(line.price) && line.price > 0 && Number.isSafeInteger(line.weightG) && line.weightG >= 0
-      && typeof line.requiresWeightCheck === 'boolean' && (line.pieceId1c === null || typeof line.pieceId1c === 'string')
-      && ['piece', 'average', 'pack', 'bulk', 'custom'].includes(line.kind) && Number.isSafeInteger(line.qty) && line.qty > 0
-      && (line.packIdx === undefined || Number.isSafeInteger(line.packIdx) && line.packIdx >= 0));
-    const limited = valid.some((line) => clampQuantity(line.qty) !== line.qty);
-    const lines = valid.map((line) => ({ ...line, qty: clampQuantity(line.qty) }));
-    return { lines, notice: limited ? QTY_MAX_NOTICE : valid.length !== parsed.length ? 'Часть корзины не удалось восстановить. Проверьте её состав.' : '' };
-  } catch {
+export function loadLines(): { lines: CartLine[]; notice: string } {
+  let raw: string | null;
+  try { raw = localStorage.getItem(STORAGE_KEY); } catch {
     return { lines: [], notice: 'Корзина работает в этой вкладке, но браузер не разрешает сохранять её.' };
   }
+  if (!raw) return { lines: [], notice: '' };
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch {
+    return { lines: [], notice: 'Не удалось восстановить корзину. Добавьте товары заново.' };
+  }
+  if (!Array.isArray(parsed)) return { lines: [], notice: 'Не удалось восстановить корзину. Добавьте товары заново.' };
+  const valid = parsed.filter((line): line is CartLine => line && typeof line === 'object'
+    && typeof line.uid === 'string' && typeof line.productId === 'string' && typeof line.title === 'string' && typeof line.label === 'string'
+    && Number.isSafeInteger(line.price) && line.price > 0 && Number.isSafeInteger(line.weightG) && line.weightG >= 0
+    && typeof line.requiresWeightCheck === 'boolean' && (line.pieceId1c === null || typeof line.pieceId1c === 'string')
+    && ['piece', 'average', 'pack', 'bulk', 'custom'].includes(line.kind) && Number.isSafeInteger(line.qty) && line.qty > 0
+    && (line.packIdx === undefined || Number.isSafeInteger(line.packIdx) && line.packIdx >= 0));
+  const limited = valid.some((line) => clampQuantity(line.qty) !== line.qty);
+  const lines = valid.slice(0, MAX_CART_LINES).map((line) => ({ ...line, qty: clampQuantity(line.qty) }));
+  const notices = [];
+  if (valid.length !== parsed.length) notices.push('Часть корзины не удалось восстановить. Проверьте её состав.');
+  if (valid.length > MAX_CART_LINES) notices.push(`В одном заказе может быть не более ${MAX_CART_LINES} позиций. Оставлены первые ${MAX_CART_LINES}.`);
+  if (limited) notices.push(QTY_MAX_NOTICE);
+  return { lines, notice: notices.join(' ') };
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
@@ -111,7 +117,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (event.key !== null && event.key !== STORAGE_KEY) return;
       const saved = loadLines();
       commit(saved.lines);
-      if (saved.notice) setNotice(saved.notice);
+      setNotice(saved.notice);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);

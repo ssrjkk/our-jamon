@@ -34,12 +34,13 @@ function receiptPhoneOf(raw: string): string {
   return digits.startsWith('7') && digits.length === 11 ? `+${digits}` : digits;
 }
 
-function taxForItem(productId: string, configuredVat: string): string {
-  if (configuredVat === 'vat22') {
-    const product = PRODUCTS.find((candidate) => candidate.id === productId);
-    if (product?.category === 'cheese') return 'vat10';
-  }
-  return configuredVat;
+// Ставка сыра берётся из группы самой позиции: категория живой выгрузки 1С не совпадает
+// с артикулами встроенного прайса, и поиск по PRODUCTS для нового сыра давал бы общую
+// ставку вместо льготной. Заказы, сохранённые до появления поля, остаются на PRODUCTS.
+function taxForItem(item: CartItemResolved, configuredVat: string): string {
+  if (configuredVat !== 'vat22') return configuredVat;
+  const category = item.category ?? PRODUCTS.find((candidate) => candidate.id === item.productId)?.category;
+  return category === 'cheese' ? 'vat10' : configuredVat;
 }
 
 function safeSbpPayloadUrl(raw: string): string {
@@ -72,7 +73,7 @@ function buildReceiptItems(
 ): Record<string, unknown>[] {
   const receiptItems: Record<string, unknown>[] = [];
   for (const item of items) {
-    const tax = taxForItem(item.productId, configuredVat);
+    const tax = taxForItem(item, configuredVat);
     const cleanName = item.title.replace(/\u00A0/g, ' ').slice(0, 128);
     const codes = paymentMethod === 'full_payment'
       ? (markCodes?.[item.uid] ?? []).map((code) => code.trim()).filter(Boolean)

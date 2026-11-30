@@ -15,7 +15,9 @@ export async function pushOrderToOneC(order: Order): Promise<{ ok: boolean; demo
       // Оплатившим считается id из подписанного уведомления, а не только ведущая ссылка: заказ,
       // принявший осиротевший платёж, мог вовсе не иметь paymentId, и тогда в бухгалтерию ушёл
       // статус paid без любого платёжного id.
-      body: JSON.stringify({ id: order.id, createdAt: order.createdAt, customer: order.customer, delivery: order.delivery, items: order.items, itemsSum: order.itemsSum, total: order.total, status: order.status, paymentId: order.paidPaymentId ?? order.paymentId }),
+      // category нужен фискальному чеку, но не входит в контракт 1С; внутренний fulfilled
+      // наружу также идёт как paid, чтобы не менять набор статусов существующей выгрузки.
+      body: JSON.stringify({ id: order.id, createdAt: order.createdAt, customer: order.customer, delivery: order.delivery, items: order.items.map((item) => ({ uid: item.uid, productId: item.productId, title: item.title, label: item.label, price: item.price, weightG: item.weightG, pricePerKg: item.pricePerKg, requiresWeightCheck: item.requiresWeightCheck, weightConfirmed: item.weightConfirmed, pieceId1c: item.pieceId1c, qty: item.qty })), itemsSum: order.itemsSum, total: order.total, status: order.status === 'fulfilled' ? 'paid' : order.status, paymentId: order.paidPaymentId ?? order.paymentId }),
       signal: AbortSignal.timeout(10000),
     });
     return response.ok ? { ok: true } : { ok: false, error: `one_c_http_${response.status}` };

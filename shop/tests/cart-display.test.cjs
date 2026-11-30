@@ -50,6 +50,58 @@ test('идентификатор строки корзины есть и без 
   }
 }));
 
+test('восстановление корзины различает битые данные, запрет хранилища и превышение лимита', () => withSystem(async s => {
+  const { loadLines } = s.load('components/CartContext.tsx');
+  const { MAX_CART_LINES } = s.load('lib/cart.ts');
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const line = (index) => ({ uid: `saved-${index}`, productId: 'pack-1', title: 'Товар', label: '100 г', price: 100, weightG: 100, requiresWeightCheck: false, pieceId1c: null, kind: 'pack', qty: 1 });
+  const install = (getItem) => Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem } });
+  try {
+    install(() => '{');
+    const broken = loadLines();
+    assert.deepEqual(broken.lines, []);
+    assert.match(broken.notice, /Не удалось восстановить корзину/);
+    assert.doesNotMatch(broken.notice, /не разрешает сохранять/, 'битый JSON назван запретом браузера');
+
+    install(() => { throw new Error('storage denied'); });
+    const denied = loadLines();
+    assert.match(denied.notice, /не разрешает сохранять/, 'запрет хранилища не назван');
+
+    install(() => JSON.stringify(Array.from({ length: MAX_CART_LINES + 25 }, (_, index) => line(index))));
+    const limited = loadLines();
+    assert.equal(limited.lines.length, MAX_CART_LINES, 'восстановленная корзина обходит серверный предел');
+    assert.match(limited.notice, new RegExp(String(MAX_CART_LINES)), 'лимит не назван покупателю');
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete globalThis.localStorage;
+  }
+}));
+
+test('пустая, переполненная и отсутствующая позиции получают разные отказы', () => withSystem(async s => {
+  const { resolveCart } = s.load('lib/orders.ts');
+  const { PRODUCTS } = s.load('lib/products.ts');
+  const { MAX_CART_LINES } = s.load('lib/cart.ts');
+  const pack = PRODUCTS.find((product) => product.kind === 'pack' && product.packs.length);
+  assert.ok(pack, 'нет фасовки для проверки сообщений');
+  assert.equal(resolveCart([], new Set(), PRODUCTS).error, 'Добавьте товары в корзину.');
+  const full = Array.from({ length: MAX_CART_LINES }, (_, index) => ({ productId: pack.id, kind: 'pack', packIdx: index % pack.packs.length, qty: 1 }));
+  const tooMany = resolveCart([...full, { productId: pack.id, kind: 'pack', packIdx: 0, qty: 1 }], new Set(), PRODUCTS);
+  assert.equal(tooMany.ok, false);
+  assert.match(tooMany.error, new RegExp(`не более ${MAX_CART_LINES} позиций`));
+  assert.doesNotMatch(tooMany.error, /Добавьте товары/, 'переполненная корзина названа пустой');
+  const piece = {
+    id: 'test-piece', code: 'P-1', category: 'piece', kind: 'piece', title: 'Кусок', description: 'тест',
+    pricePerKg: 1000, agingMonths: null, pieces: [{ id1c: 'TEST-PIECE-1', weightG: 100 }], packs: [], bulk: null,
+  };
+  const missing = resolveCart([{ productId: piece.id, kind: 'piece', pieceId1c: 'NO-SUCH-PIECE' }], new Set(), [piece]);
+  const reserved = resolveCart([{ productId: piece.id, kind: 'piece', pieceId1c: piece.pieces[0].id1c }], new Set([piece.pieces[0].id1c]), [piece]);
+  assert.equal(missing.ok, false);
+  assert.equal(reserved.ok, false);
+  assert.notEqual(missing.error, reserved.error, 'отсутствующий кусок назван зарезервированным');
+  assert.match(missing.error, /недоступен|не найден/);
+  assert.match(reserved.error, /зарезервирован/);
+}));
+
 test('правило нулевого веса живёт в одном месте, а не в каждой разметке', () => {
   const skip = new Set(['node_modules', '.next', 'test-results', 'data']);
   const files = [];
@@ -182,12 +234,18 @@ test('диапазон упаковок один на витрину и серв
   assert.equal(probe(2.5).ok, false, 'сервер принял дробное количество');
   assert.match(probe(MAX_QTY_PER_LINE + 1).error, new RegExp(`от ${MIN_QTY_PER_LINE} до ${MAX_QTY_PER_LINE}\\.`), 'текст ошибки называет другие числа');
 
-  // Ровно предел позиций проходит, предел + 1 — нет. Строки разные по фасовке, потому что
-  // одинаковые упаковки складываются в одну строку ещё до отправки на сервер.
-  const full = Array.from({ length: MAX_CART_LINES }, (_, index) => ({ productId: pack.id, kind: 'pack', packIdx: index % pack.packs.length, qty: 1 }));
+  // Ровно предел позиций проходит, предел + 1 — нет. Для проверки именно лимита строк
+  // берём разные товары: одинаковые упаковки витрина складывает в одну строку до отправки.
+  const packs = PRODUCTS.filter((product) => product.kind === 'pack' && product.packs.length);
+  assert.ok(packs.length >= MAX_CART_LINES, `разных фасовок ${packs.length} — проверке предела не хватает товаров`);
+  const full = packs.slice(0, MAX_CART_LINES).map((product) => ({ productId: product.id, kind: 'pack', packIdx: 0, qty: 1 }));
   assert.equal(resolveCart(full, new Set(), PRODUCTS).ok, true, `сервер отверг заказ из ${MAX_CART_LINES} позиций`);
   assert.equal(resolveCart([...full, { productId: pack.id, kind: 'pack', packIdx: 0, qty: 1 }], new Set(), PRODUCTS).ok, false,
     `сервер принял ${MAX_CART_LINES + 1} позиций, витрина об этом не предупреждает`);
+  const duplicateAbuse = Array.from({ length: MAX_CART_LINES }, () => ({ productId: pack.id, kind: 'pack', packIdx: 0, qty: MAX_QTY_PER_LINE }));
+  const abused = resolveCart(duplicateAbuse, new Set(), PRODUCTS);
+  assert.equal(abused.ok, false, 'дубли строк обходят лимит одинаковых упаковок');
+  assert.match(abused.error, new RegExp(String(MAX_QTY_PER_LINE)), 'отказ не называет лимит упаковок');
 
   assert.equal(QTY_LIMIT_NOTE, `До ${MAX_QTY_PER_LINE} одинаковых упаковок`);
   assert.match(QTY_MAX_NOTICE, new RegExp(String(MAX_QTY_PER_LINE)));

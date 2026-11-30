@@ -133,7 +133,7 @@ export async function PATCH(req: NextRequest, { params }: Context) {
     if (body.action === 'mark-pickup-paid') {
       const updated = await mutateOrder(id, (order) => {
         if (order.paymentMethod !== 'pay_on_pickup') throw new OrderConflict('Отметить оплату в лавке можно только для заказов с оплатой при получении.');
-        if (order.status === 'paid') return;
+        if (order.status === 'paid' || order.status === 'fulfilled') return;
         if (order.status !== 'awaiting_payment') throw new OrderConflict('Сначала подтвердите вес и сумму заказа.');
         order.status = 'paid';
       }, { audit: { action: 'mark_pickup_paid', ip } });
@@ -226,9 +226,17 @@ export async function PATCH(req: NextRequest, { params }: Context) {
       }
       return NextResponse.json({ order: updated });
     }
+    if (body.action === 'fulfill') {
+      const updated = await mutateOrder(id, (order) => {
+        if (order.status !== 'paid') throw new OrderConflict('Отметить выполненным можно только оплаченный заказ.');
+        order.status = 'fulfilled';
+      }, { audit: { action: 'fulfill_order', ip } });
+      if (updated) await syncOrderToOneC(updated);
+      return NextResponse.json({ order: updated });
+    }
     if (body.action === 'cancel') {
       const updated = await mutateOrder(id, (order) => {
-        if (order.status === 'paid') throw new OrderConflict('Оплаченный заказ нельзя отменить здесь. Возврат выполняется через банк.');
+        if (order.status === 'paid' || order.status === 'fulfilled') throw new OrderConflict('Оплаченный заказ нельзя отменить здесь. Возврат выполняется через банк.');
         if (!order.demo && activePaymentIdsOf(order).length) throw new OrderConflict('Сначала отмените платёж в кабинете банка. До подтверждения банка резерв не снимается.');
         order.status = 'cancelled';
       }, { audit: { action: 'cancel_order', ip } });
@@ -275,7 +283,7 @@ export async function POST(req: NextRequest, { params }: Context) {
     }
     if (body.action !== 'demo-pay' || !isDemoMode() || !order.demo || !order.paymentId?.startsWith('DEMO-')) return NextResponse.json({ error: 'Демо-оплата недоступна.' }, { status: 403 });
     await mutateOrder(id, (current) => {
-      if (current.status === 'paid') return;
+      if (current.status === 'paid' || current.status === 'fulfilled') return;
       if (current.status !== 'awaiting_payment') throw new OrderConflict('Заказ ещё не готов к оплате.');
       current.status = 'paid';
     });

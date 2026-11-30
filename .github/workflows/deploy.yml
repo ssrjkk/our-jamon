@@ -127,6 +127,25 @@ jobs:
               raise SystemExit('DOMAIN must match SHOP_URL and PRODUCTION_URL')
           if not os.environ.get('PII_RETENTION_DAYS', '').isdigit() or int(os.environ['PII_RETENTION_DAYS']) <= 0:
               raise SystemExit('PII_RETENTION_DAYS must be a positive integer')
+          if os.environ.get('SHOP_MODE', 'live') not in ('demo', 'live'):
+              raise SystemExit('SHOP_MODE must be demo or live')
+          for key in 'FREE_DELIVERY_FROM', 'DELIVERY_CDEK_RUB', 'DELIVERY_YANDEX_RUB', 'DELIVERY_DRIVEE_RUB':
+              raw = os.environ.get(key, '').strip()
+              if raw and (not raw.isdigit() or int(raw) < 0):
+                  raise SystemExit(f'{key} must be a non-negative integer')
+          ttl = os.environ.get('RESERVATION_TTL_HOURS', '').strip()
+          if ttl and (not ttl.isdigit() or int(ttl) <= 0):
+              raise SystemExit('RESERVATION_TTL_HOURS must be a positive integer')
+          piece_cap = os.environ.get('MAX_UNPAID_RESERVED_PIECES', '').strip()
+          if piece_cap and (not piece_cap.isdigit() or int(piece_cap) <= 0):
+              raise SystemExit('MAX_UNPAID_RESERVED_PIECES must be a positive integer')
+          if os.environ['TBANK_VAT'] not in ('none', 'vat0', 'vat5', 'vat7', 'vat10', 'vat20', 'vat22'):
+              raise SystemExit('TBANK_VAT must be one of none, vat0, vat5, vat7, vat10, vat20, vat22')
+          onec = os.environ.get('ONEC_API_URL', '').strip()
+          if onec:
+              parsed = urlsplit(onec)
+              if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password:
+                  raise SystemExit('ONEC_API_URL must be an absolute HTTPS URL without credentials')
           PY
       - name: Deploy over SSH
         shell: bash

@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
         current.paidPaymentId = paymentId;
         changed = true;
       } else {
-        const accounted = current.paidPaymentId ?? (current.status === 'paid' ? current.paymentId : undefined);
+        const accounted = current.paidPaymentId ?? (current.status === 'paid' || current.status === 'fulfilled' ? current.paymentId : undefined);
         if (accounted !== paymentId && !current.refundPaymentIds?.includes(paymentId) && !current.refundedPaymentIds?.includes(paymentId)) {
           current.refundPaymentIds = [...(current.refundPaymentIds ?? []), paymentId];
         }

@@ -27,6 +27,7 @@ export interface SaveOrderOptions {
 // его резерв снимает только отмена. Просрочку выпускает не крон, а любое обращение к
 // базе, потому что отдельного процесса в контейнере нет.
 const RESERVATION_TTL_DEFAULT_HOURS = 24;
+const UNPAID_RESERVATION_PIECE_CAP_DEFAULT = 10;
 const ADMIN_AUDIT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 const ADMIN_AUDIT_MAX_ROWS = 10000;
 const ORDER_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -46,6 +47,14 @@ function reservationTtlMs(): number {
   const hours = Number(raw);
   if (!Number.isSafeInteger(hours) || hours <= 0) throw new Error('RESERVATION_TTL_HOURS must be a positive whole number of hours');
   return hours * 3600000;
+}
+
+function unpaidReservationPieceCap(): number {
+  const raw = process.env.MAX_UNPAID_RESERVED_PIECES?.trim();
+  if (!raw) return UNPAID_RESERVATION_PIECE_CAP_DEFAULT;
+  const cap = Number(raw);
+  if (!Number.isSafeInteger(cap) || cap <= 0) throw new Error('MAX_UNPAID_RESERVED_PIECES must be a positive whole number');
+  return cap;
 }
 
 let database: DatabaseSync | undefined;
@@ -81,11 +90,18 @@ function releaseExpiredReservations(db: DatabaseSync, now = Date.now()): void {
 function purgeExpiredPii(db: DatabaseSync, now = Date.now()): void {
   const days = positiveDays('PII_RETENTION_DAYS', PII_RETENTION_DEFAULT_DAYS);
   const cutoff = new Date(now - days * 86400000).toISOString();
+  // Метка — момент стирания, а не граница отсечки: чистка идёт лениво внутри любой
+  // записи, и между «пора» и «фактически стёрто» может пройти сколько угодно дней.
+  // Оплаченный заказ держит ПДн до выдачи/возврата: иначе лавка теряет контакты покупателя,
+  // которому ещё должен передать хамон. Просроченные неоплаченные заказы сначала закрываем,
+  // затем обезличиваем вместе с уже завершёнными.
   db.prepare(`UPDATE orders SET payload = json_set(payload,
+    '$.status', CASE WHEN json_extract(payload, '$.status') IN ('awaiting_confirmation', 'awaiting_payment') THEN 'cancelled' ELSE json_extract(payload, '$.status') END,
     '$.customer.name', '[удалено]', '$.customer.phone', '[удалено]',
     '$.delivery.address', '[удалено]', '$.piiAnonymizedAt', ?)
-    WHERE created_at < ? AND json_extract(payload, '$.piiAnonymizedAt') IS NULL`)
-    .run(cutoff, cutoff);
+    WHERE created_at < ? AND json_extract(payload, '$.piiAnonymizedAt') IS NULL
+      AND json_extract(payload, '$.status') IN ('awaiting_confirmation', 'awaiting_payment', 'fulfilled', 'cancelled')`)
+    .run(new Date(now).toISOString(), cutoff);
   db.prepare("UPDATE consent_log SET ip = 'deleted' WHERE ts < ? AND ip <> 'deleted'").run(cutoff);
   db.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').run(cutoff);
 }
@@ -127,7 +143,7 @@ function migrateLegacy(db: DatabaseSync, filename: string): void {
       throw new Error('Legacy order storage contains an invalid order');
     }
     const status = value.status === 'awaiting_weight' ? 'awaiting_confirmation' : value.status;
-    if (!['awaiting_confirmation', 'awaiting_payment', 'paid', 'cancelled'].includes(status)) {
+    if (!['awaiting_confirmation', 'awaiting_payment', 'paid', 'fulfilled', 'cancelled'].includes(status)) {
       throw new Error('Legacy order storage contains an invalid status');
     }
     const order: Order = {
@@ -150,7 +166,7 @@ function migrateLegacy(db: DatabaseSync, filename: string): void {
         if (item.requiresWeightCheck && !fixed && typeof item.pricePerKg !== 'number' && typeof rate !== 'number') {
           throw new Error('Legacy weight price cannot be restored');
         }
-        return { ...item, pricePerKg: item.pricePerKg === undefined ? rate ?? null : item.pricePerKg, weightConfirmed: item.weightConfirmed ?? (!item.requiresWeightCheck || status === 'awaiting_payment' || status === 'paid') };
+        return { ...item, pricePerKg: item.pricePerKg === undefined ? rate ?? null : item.pricePerKg, weightConfirmed: item.weightConfirmed ?? (!item.requiresWeightCheck || status === 'awaiting_payment' || status === 'paid' || status === 'fulfilled') };
       }),
     };
     if (existing.has(order.id)) continue;
@@ -233,6 +249,18 @@ export async function saveOrderWithOptions(order: Order, options: SaveOrderOptio
     }
     while (db.prepare('SELECT id FROM orders WHERE id = ?').get(order.id)) order.id = generateOrderId();
     if (!order.accessTokenExpiresAt) order.accessTokenExpiresAt = new Date(Date.parse(order.createdAt) + ORDER_TOKEN_TTL_MS).toISOString();
+    if (order.status === 'awaiting_confirmation' || order.status === 'awaiting_payment') {
+      const cap = unpaidReservationPieceCap();
+      const incoming = new Set(order.items.map((item) => item.pieceId1c).filter((piece): piece is string => Boolean(piece)));
+      if (incoming.size > cap) throw new OrderConflict(`В одном заказе можно зарезервировать не более ${cap} кусков.`);
+      const ip = options.consent?.ip;
+      if (ip && ip !== 'unknown') {
+        const row = db.prepare(`SELECT COUNT(*) AS count FROM reservations r
+          JOIN orders o ON o.id = r.order_id JOIN consent_log c ON c.order_id = o.id
+          WHERE json_extract(o.payload, '$.status') IN ('awaiting_confirmation', 'awaiting_payment') AND c.ip = ?`).get(ip) as { count: number };
+        if (Number(row.count) + incoming.size > cap) throw new OrderConflict(`С этого адреса можно зарезервировать не более ${cap} кусков одновременно.`);
+      }
+    }
     persist(db, order);
     if (options.idempotencyKey) db.prepare('INSERT INTO order_idempotency (key, order_id, created_at, fingerprint) VALUES (?, ?, ?, ?)').run(options.idempotencyKey, order.id, order.createdAt, options.fingerprint ?? null);
     if (options.consent) insertOrderConsent(db, order.id, options.consent.ip, options.consent.version);
@@ -310,9 +338,11 @@ export interface ResolveResult {
 
 export function resolveCart(inputs: unknown, reserved: Set<string>, catalog: Product[]): ResolveResult {
   const invalid = (error: string): ResolveResult => ({ ok: false, error });
-  if (!Array.isArray(inputs) || !inputs.length || inputs.length > MAX_CART_LINES) return invalid('Добавьте товары в корзину.');
+  if (!Array.isArray(inputs) || !inputs.length) return invalid('Добавьте товары в корзину.');
+  if (inputs.length > MAX_CART_LINES) return invalid(`В одном заказе может быть не более ${MAX_CART_LINES} позиций.`);
   const items: CartItemResolved[] = [];
   const selectedPieces = new Set<string>();
+  const packQuantities = new Map<string, number>();
   for (const value of inputs) {
     if (!value || typeof value !== 'object' || typeof value.productId !== 'string') return invalid('Некорректная позиция корзины.');
     const input = value as CartItemInput;
@@ -329,6 +359,10 @@ export function resolveCart(inputs: unknown, reserved: Set<string>, catalog: Pro
       const index = input.packIdx ?? 0;
       if (product.kind !== 'pack' || !Number.isSafeInteger(index) || index < 0 || !product.packs[index]) return invalid('Выберите доступную фасовку.');
       const pack = product.packs[index];
+      const packKey = `${product.id}:${index}`;
+      const packQty = (packQuantities.get(packKey) ?? 0) + qty;
+      if (packQty > MAX_QTY_PER_LINE) return invalid(`Можно заказать не более ${MAX_QTY_PER_LINE} одинаковых упаковок.`);
+      packQuantities.set(packKey, packQty);
       weightG = pack.weightG;
       price = pack.price;
       rate = null;
@@ -345,7 +379,8 @@ export function resolveCart(inputs: unknown, reserved: Set<string>, catalog: Pro
         label = `На развес ${formatWeight(weightG)}`;
       } else if (product.kind === 'piece' && input.kind === 'piece') {
         const piece = product.pieces.find((candidate) => candidate.id1c === input.pieceId1c);
-        if (!piece || reserved.has(piece.id1c) || selectedPieces.has(piece.id1c)) return invalid('Этот кусок уже зарезервирован. Выберите другой.');
+        if (!piece) return invalid('Этот кусок больше недоступен. Обновите карточку товара.');
+        if (reserved.has(piece.id1c) || selectedPieces.has(piece.id1c)) return invalid('Этот кусок уже зарезервирован. Выберите другой.');
         selectedPieces.add(piece.id1c);
         pieceId1c = piece.id1c;
         weightG = piece.weightG;
@@ -371,8 +406,10 @@ export function resolveCart(inputs: unknown, reserved: Set<string>, catalog: Pro
     }
     if (!Number.isSafeInteger(price) || price <= 0) return invalid('Цена товара пока не подтверждена. Свяжитесь с лавкой.');
     const requiresWeightCheck = input.kind !== 'pack';
-    items.push({ uid: crypto.randomUUID(), productId: product.id, title: product.title, label, price, weightG, pricePerKg: rate, requiresWeightCheck, weightConfirmed: !requiresWeightCheck, pieceId1c, qty });
+    items.push({ uid: crypto.randomUUID(), productId: product.id, category: product.category, title: product.title, label, price, weightG, pricePerKg: rate, requiresWeightCheck, weightConfirmed: !requiresWeightCheck, pieceId1c, qty });
   }
+  const reservedPieces = items.filter((item) => item.pieceId1c).length;
+  if (reservedPieces > unpaidReservationPieceCap()) return invalid(`В одном заказе можно зарезервировать не более ${unpaidReservationPieceCap()} кусков.`);
   const itemsSum = items.reduce((sum, item) => sum + item.price * item.qty, 0);
   if (!Number.isSafeInteger(itemsSum)) return invalid('Не удалось рассчитать заказ.');
   return { ok: true, items, itemsSum, hasWeightCheck: items.some((item) => item.requiresWeightCheck) };
@@ -386,7 +423,7 @@ export function formatWeight(weightG: number): string {
 }
 
 export function orderStatusRu(status: OrderStatus): string {
-  return { awaiting_confirmation: 'Согласуем заказ', awaiting_payment: 'Ожидает оплаты', paid: 'Оплачен', cancelled: 'Отменён' }[status];
+  return { awaiting_confirmation: 'Согласуем заказ', awaiting_payment: 'Ожидает оплаты', paid: 'Оплачен', fulfilled: 'Выполнен', cancelled: 'Отменён' }[status];
 }
 
 function insertAdminAudit(db: DatabaseSync, action: string, ip: string | null, orderId: string | null = null, detail: string | null = null): void {

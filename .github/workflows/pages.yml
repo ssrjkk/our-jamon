@@ -1,6 +1,6 @@
 name: Pages (демо-витрина)
 
-# Публикуем только тот commit main, для который CI уже завершился успешно.
+# Публикуем только тот commit main, для который CI и CodeQL уже завершились успешно.
 # Ручной workflow_dispatch намеренно отсутствует: он позволял обойти обязательные гейты.
 on:
   workflow_run:
@@ -10,6 +10,7 @@ on:
 
 permissions:
   actions: read
+  checks: read
   contents: read
   pages: write
   id-token: write
@@ -21,13 +22,37 @@ concurrency:
 jobs:
   demo:
     name: demo-artifact
-    if: github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Require green CodeQL
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          for check in 'Analyze (actions)' 'Analyze (javascript-typescript)'; do
+            conclusion=missing
+            for attempt in $(seq 1 60); do
+              conclusion="$(gh api "repos/${{ github.repository }}/commits/${HEAD_SHA}/check-runs?per_page=100" --jq "[.check_runs[] | select(.name == \"${check}\")] | sort_by(.id) | last | .conclusion // \"missing\"")"
+              if [[ "$conclusion" == 'success' ]]; then break; fi
+              case "$conclusion" in
+                failure|cancelled|timed_out|action_required|startup_failure)
+                  echo "required CodeQL check failed: ${check} (${conclusion})" >&2
+                  exit 1
+                  ;;
+              esac
+              sleep 10
+            done
+            if [[ "$conclusion" != 'success' ]]; then
+              echo "required CodeQL check is not green: ${check} (${conclusion})" >&2
+              exit 1
+            fi
+          done
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -39,7 +64,7 @@ jobs:
   deploy:
     name: deploy
     needs: demo
-    if: github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

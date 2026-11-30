@@ -193,11 +193,34 @@ test('CSS: ярлык заполняет сетку как фото, подск�
 
 test('CSS: мобильный вход разгружен — плашки, контакт и цена на месте', () => {
   assert.match(staticCss, /@media \(max-width: 560px\) \{ \.distributor-bar \{[^}]*font-size: 0\.75rem/, 'дистрибьюторская плашка не сжата на мобильном');
-  assert.match(staticCss, /@media \(max-width: 899px\) \{ \.contact-widget \{ --contact-bottom: calc\(76px \+ env\(safe-area-inset-bottom, 0px\)\)/, 'контакт не поднят над нижней панелью');
+  assert.match(staticCss, /@media \(max-width: 899px\) \{ \.contact-widget \{ --contact-bottom: calc\(var\(--mobile-bar-h\) \+ 12px\)/, 'контакт не поднят над нижней панелью');
   const demo = (/\.site-demo-notice \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
   assert.match(demo, /padding:\s*7px 0/, 'демо-баннер не ужат до одной строки');
   const price = (/\.price-value \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
   assert.match(price, /var\(--cured-ruby\)/, 'цена не фирменным бордо');
+});
+
+// На iPhone Safari нижняя панель браузера сворачивается при прокрутке, и вместе с ней
+// пересчитывается системный нижний отступ. Пока зазоры считались от него, плашка корзины
+// подпрыгивала прямо во время листания, а viewport-fit=cover дополнительно уводил её под
+// скруглённый край браузерного chrome. Геометрия обязана быть постоянной.
+test('CSS: нижняя плашка не зависит от браузерного chrome iOS', () => {
+  const безКомментариев = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const notFound = fs.readFileSync(path.join(root, '..', '404.html'), 'utf8');
+  const nextCss = fs.readFileSync(path.join(root, 'app', 'globals.css'), 'utf8');
+  assert.doesNotMatch(staticHtml, /viewport-fit=cover/, 'страница печатается под панелью Safari');
+  assert.doesNotMatch(notFound, /viewport-fit=cover/, '404 печатается под панелью Safari');
+  for (const [имя, css] of [['index.html', staticCss], ['globals.css', nextCss], ['404.html', notFound]]) {
+    assert.doesNotMatch(безКомментариев(css), /env\(safe-area-inset/,
+      `${имя}: зазор взят из системного отступа, который Safari меняет при сворачивании панели`);
+  }
+  const bar = (/\.mobile-bottom-bar \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
+  assert.match(bar, /padding:\s*10px 16px 22px/, 'плашка не держит постоянный зазор до нижнего края');
+  assert.match(staticCss, /--mobile-bar-h:\s*76px/, 'высота плашки не задана постоянной величиной');
+  const body = /(?:^|\n)body \{([\s\S]*?)\}/.exec(staticCss)?.[1] || '';
+  assert.match(body, /padding-bottom:\s*calc\(var\(--mobile-bar-h\) \+ 8px\)/, 'документ не резервирует место под плашку');
+  const sheet = (/\.cart-sheet \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
+  assert.match(sheet, /max-height:\s*92vh;\s*max-height:\s*92svh/, 'шторка корзины считается по vh и уходит за панель Safari');
 });
 
 test('единственный формат — не выбор: строка без заголовка группы', () => {
@@ -218,4 +241,57 @@ test('единственный формат — не выбор: строка б
   const two = vm.runInContext(`(function () { var product = { id: 'x' }; ${source}; return optionMarkup('Формат:', 'Формат', [{ label: 'Средний кусок', sub: '~300 г' }, { label: 'Отрез под заказ', sub: '50–2 000 г' }]); })()`, vm.createContext({}), { timeout: 5000 });
   assert.match(two, /selector-caption/, 'у настоящего выбора потерян заголовок группы');
   assert.match(two, /role="radiogroup"/, 'у настоящего выбора потеряна группа');
+});
+
+// Тап по карточке на телефоне — единственный способ доехать до расчёта цены: кадр 320px
+// выталкивает описание, поле веса и сумму за нижний край, и карточка выглядит мёртвой.
+// Гейт держит три слоя исправления: разметку (заголовок — ссылка на якорь товара, как
+// в движке), скрипт (раскрытие без ре-рендера и без прыжка, если всё уже в кадре) и CSS
+// (снятие обрезки описания плюс резерв под плашку при прокрутке).
+test('карточка раскрывается по тапу: ссылка, состояние и резерв прокрутки', () => {
+  const карточка = staticFunction('cardHtml');
+  assert.match(карточка, /<h3 class="card-title"><a class="card-open" href="#' \+ product\.id \+ '" data-action="open-card"/,
+    'заголовок карточки снова мёртвый текст — тап по нему не имеет цели');
+  assert.match(карточка, /<article id="' \+ product\.id \+ '" class="product-card/,
+    'у якоря заголовка нет цели в отрисованном DOM — ссылка на артикул ведёт в никуда');
+  assert.match(карточка, /aria-controls="' \+ \(product\.description \? 'desc-' \+ product\.id \+ ' ' : ''\) \+ 'calc-' \+ product\.id/,
+    'ссылка раскрытия не объявляет, что именно она показывает');
+  assert.match(карточка, /<p class="card-desc" id="desc-'\s*\+\s*product\.id/, 'описание карточки недоступно как цель aria-controls');
+  assert.match(карточка, /<div class="selector-dynamic-slot" id="calc-' \+ product\.id \+ '" tabindex="-1">/,
+    'блок расчёта нельзя показать фокусом — тап уводит читателя в никуда');
+  assert.match(карточка, /state\.openCards\[product\.id\] \? ' is-open' : ''/,
+    'раскрытое состояние не переживает перерисовку каталога — поиск и фильтр схлопнут карточку');
+  assert.match(staticHtml, /openCards: \{\}/, 'в состоянии витрины нет поля раскрытых карточек');
+
+  const раскрытие = staticFunction('openCard');
+  assert.match(раскрытие, /classList\.add\('is-open'\)/, 'тап не раскрывает карточку');
+  assert.match(раскрытие, /block: 'end'/, 'карточка не прижимается к нижнему краю кадра — расчёт остаётся за экраном');
+  assert.match(раскрытие, /prefersReducedMotion\(\) \? 'auto' : 'smooth'/, 'раскрытие игнорирует профиль «меньше движения»');
+  assert.match(раскрытие, /slot\.focus\(\{ preventScroll: true \}\)/, 'фокус не переезжает в раскрытый расчёт');
+  assert.match(раскрытие, /box\.bottom > window\.innerHeight - reserve \|\| box\.top < 0/,
+    'расчёт прокручивается всегда — карточка, которая уже в кадре, дёргается при каждом тапе');
+  assert.match(раскрытие, /\.mobile-bottom-bar/, 'резерв прокрутки не учитывает высоту плашки корзины');
+
+  const делегат = staticHtml.slice(staticHtml.indexOf('document.getElementById(\'catalog-grid\').addEventListener(\'click\''),
+    staticHtml.indexOf("document.getElementById('catalog-grid').addEventListener('input'"));
+  assert.match(делегат, /var opener = e\.target\.closest\('\[data-action="open-card"\]'\)/, 'клик-делегат не разбирает раскрытие карточки');
+  assert.match(делегат, /e\.preventDefault\(\)[\s\S]{0,160}history\.pushState\(null, '', '#' \+ cardId\)/,
+    'переход по href не погашен — hashchange сбросит поиск и фильтры и прилипнет к началу карточки');
+  assert.match(делегат, /!e\.ctrlKey && !e\.metaKey && !e\.shiftKey && e\.button === 0/,
+    'раскрытие гасит и клик с модификатором — ссылку больше нельзя открыть в новой вкладке');
+  assert.match(делегат, /'a, label, input, button:not\(:disabled\)'/,
+    'тап по живому контролу попадёт в раскрытие вместо выбора фасовки, ввода веса или добавления в корзину');
+  assert.match(делегат, /addProductToCart\(addBtn\.getAttribute\('data-product-id'\), addBtn\);\s*return;/,
+    'ветка добавления в корзину не закрыта return — тап по кнопке ещё и прокрутит страницу');
+
+  assert.match(staticCss, /\.product-card\.is-open \.card-desc \{[^}]*line-clamp: unset/,
+    'раскрытая карточка остаётся обрезана в три строки — состав прочитать нельзя');
+  assert.match(staticCss, /\.product-card\.is-open \.card-desc \{[^}]*overflow: visible/,
+    'снятая обрезка остаётся под overflow: hidden');
+  assert.match(staticCss, /@media \(max-width: 899px\) \{ \.product-card \{ scroll-margin-bottom: calc\(var\(--mobile-bar-h\) \+ 12px\)/,
+    'карточка прижимается под фиксированную плашку корзины');
+  assert.match(staticCss, /\.card-title a \{ text-decoration: none; \}[\s\S]{0,8}\.card-title a:hover \{ text-decoration: underline; \}/,
+    'ссылка заголовка не совпадает с движком (.card-title a) — вид карточки разъедется');
+  assert.doesNotMatch(staticCss, /\.card-title a \{[^}]*padding/,
+    'заголовку вернули рамку кнопки: засечный шрифт с line-height 1.18 в неё не влезает, и гейт кнопок режет это как обрезку');
 });

@@ -21,15 +21,61 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  analyze-actions:
+    name: Analyze (actions)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: actions
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:actions
+
+  analyze-javascript-typescript:
+    name: Analyze (javascript-typescript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:javascript-typescript
+
   gates:
     name: gates
+    needs: [analyze-actions, analyze-javascript-typescript]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
         working-directory: shop
     steps:
+      # Checkout первым: у задачи рабочий каталог shop, и guard до выгрузки падал бы
+      # «No such file or directory», не доходя до проверки результата CodeQL.
       - uses: actions/checkout@v4
+      - name: Require green CodeQL
+        env:
+          ACTIONS_RESULT: ${{ needs.analyze-actions.result }}
+          JAVASCRIPT_RESULT: ${{ needs.analyze-javascript-typescript.result }}
+        run: |
+          set -euo pipefail
+          [[ "$ACTIONS_RESULT" == 'success' ]] || { echo "CodeQL actions is not green: $ACTIONS_RESULT" >&2; exit 1; }
+          [[ "$JAVASCRIPT_RESULT" == 'success' ]] || { echo "CodeQL JavaScript is not green: $JAVASCRIPT_RESULT" >&2; exit 1; }
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -77,7 +123,9 @@ jobs:
       - run: npm ci
       # E2E сам собирает standalone с тем же SHOP_URL, который проверяет canonical.
       # Конфиг требует канал chrome: системный Google Chrome стоит на образе раннера.
-      - run: npx playwright test
+      # --max-failures=0 перекрывает bailout конфига (3): красный прогон обязан показать
+      # все последствия правки, а не три упавших теста и двести «не запускалось».
+      - run: npx playwright test --max-failures=0
 
   docker:
     name: docker

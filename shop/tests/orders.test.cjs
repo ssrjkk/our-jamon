@@ -39,7 +39,7 @@ function live(s, failPush = false) {
   const products = s.load('lib/products.ts').PRODUCTS;
   global.fetch = async (url, options = {}) => {
     calls.push({ url, options });
-    if (url === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products }) };
+    if (String(url).replace(/\/+$/, '') === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products }) };
     if (url === process.env.ONEC_API_URL + '/orders') return { ok: !failPush, status: failPush ? 503 : 200 };
     if (url === 'https://securepay.tinkoff.ru/v2/Init') return { ok: true, json: async () => ({ Success: true, PaymentURL: 'https://payment.example.test/session', PaymentId: '123456' }) };
     throw new Error('Unexpected external endpoint: ' + url);
@@ -414,7 +414,7 @@ test('оплата по потерянной и по второй ссылке �
   let inits = 0;
   global.fetch = async (url, options = {}) => {
     calls.push({ url, options });
-    if (url === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products }) };
+    if (String(url).replace(/\/+$/, '') === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products }) };
     if (url === process.env.ONEC_API_URL + '/orders') return { ok: true, status: 200 };
     if (url === 'https://securepay.tinkoff.ru/v2/Init') {
       inits += 1;
@@ -460,7 +460,7 @@ test('уведомление об оплате без известной выд�
   const products = s.load('lib/products.ts').PRODUCTS;
   global.fetch = async (url, options = {}) => {
     calls.push({ url, options });
-    if (url === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products }) };
+    if (String(url).replace(/\/+$/, '') === process.env.ONEC_API_URL) return { ok: true, json: async () => ({ products }) };
     if (url === process.env.ONEC_API_URL + '/orders') return { ok: true, status: 200 };
     if (url === 'https://securepay.tinkoff.ru/v2/Init') throw new Error('bank timeout after the payment was created');
     throw new Error('Unexpected external endpoint: ' + url);
@@ -736,6 +736,32 @@ test('оплаченный заказ держит кусок, отмена и �
   ageReservation('nf-00000213-230', 25);
   assert.deepEqual([...await reservedPieceIds()], [], 'несогласованный заказ пережил свой срок');
 }));
+
+test('лимит неоплаченных кусков действует на заказ и на IP атомарно', () => withSystem(async s => {
+  process.env.MAX_UNPAID_RESERVED_PIECES = '2';
+  const products = [{
+    id: 'cap-piece', code: 'CAP-1', category: 'piece', kind: 'piece', title: 'Кусок', description: 'тест',
+    pricePerKg: 1000, agingMonths: null, packs: [], bulk: null,
+    pieces: Array.from({ length: 4 }, (_, index) => ({ id1c: `CAP-PIECE-${index}`, weightG: 100, price: 100 })),
+  }];
+  const { resolveCart, saveOrderWithOptions, readOrders, reservedPieceIds } = s.load('lib/orders.ts');
+  const make = (id, count, offset = 0) => {
+    const items = resolveCart(products[0].pieces.slice(offset, offset + count).map((piece) => ({ productId: products[0].id, kind: 'piece', pieceId1c: piece.id1c })), new Set(), products).items;
+    const now = new Date().toISOString();
+    return { id, accessToken: crypto.randomBytes(16).toString('hex'), createdAt: now, consentedAt: now, demo: true,
+      customer: { name: 'Test customer', phone: '+79991234567' }, delivery: { id: 'pickup', name: 'Самовывоз', cost: 0, baseCost: 0, freeFrom: null },
+      messenger: 'SMS', items, itemsSum: items.reduce((sum, item) => sum + item.price, 0), total: items.reduce((sum, item) => sum + item.price, 0), status: 'awaiting_confirmation' };
+  };
+  await saveOrderWithOptions(make('NH-CAP-A', 2), { consent: { ip: '203.0.113.10' } });
+  await assert.rejects(saveOrderWithOptions(make('NH-CAP-B', 1, 2), { consent: { ip: '203.0.113.10' } }), /не более 2.*куск|куск.*не более 2/i,
+    'второй заказ того же IP превысил лимит');
+  await saveOrderWithOptions(make('NH-CAP-C', 1, 2), { consent: { ip: '198.51.100.10' } });
+  assert.equal((await readOrders()).length, 2, 'отклонённый заказ всё равно записан');
+  assert.equal((await reservedPieceIds()).size, 3, 'лимит IP не сохранил чужие резервы');
+  const oversized = resolveCart(products[0].pieces.map((piece) => ({ productId: products[0].id, kind: 'piece', pieceId1c: piece.id1c })), new Set(), products);
+  assert.equal(oversized.ok, false, 'один заказ обходит лимит кусков');
+  assert.match(oversized.error, /не более 2.*куск|куск.*не более 2/i);
+}, { env: { MAX_UNPAID_RESERVED_PIECES: '2' } }));
 
 test('срок резерва берётся из RESERVATION_TTL_HOURS, а неверное значение — отказ', () => withSystem(async s => {
   const { saveOrder, reservedPieceIds } = s.load('lib/orders.ts');
