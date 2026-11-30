@@ -252,6 +252,8 @@ test('карточка раскрывается по тапу: ссылка, с�
   const карточка = staticFunction('cardHtml');
   assert.match(карточка, /<h3 class="card-title"><a class="card-open" href="#' \+ product\.id \+ '" data-action="open-card"/,
     'заголовок карточки снова мёртвый текст — тап по нему не имеет цели');
+  assert.match(карточка, /<article id="' \+ product\.id \+ '" class="product-card/,
+    'у якоря заголовка нет цели в отрисованном DOM — ссылка на артикул ведёт в никуда');
   assert.match(карточка, /aria-controls="' \+ \(product\.description \? 'desc-' \+ product\.id \+ ' ' : ''\) \+ 'calc-' \+ product\.id/,
     'ссылка раскрытия не объявляет, что именно она показывает');
   assert.match(карточка, /<p class="card-desc" id="desc-'\s*\+\s*product\.id/, 'описание карточки недоступно как цель aria-controls');

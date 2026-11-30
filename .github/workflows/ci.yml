@@ -123,7 +123,9 @@ jobs:
       - run: npm ci
       # E2E сам собирает standalone с тем же SHOP_URL, который проверяет canonical.
       # Конфиг требует канал chrome: системный Google Chrome стоит на образе раннера.
-      - run: npx playwright test
+      # --max-failures=0 перекрывает bailout конфига (3): красный прогон обязан показать
+      # все последствия правки, а не три упавших теста и двести «не запускалось».
+      - run: npx playwright test --max-failures=0
 
   docker:
     name: docker

@@ -98,6 +98,18 @@ test('gates выгружает репозиторий раньше, чем пр�
   assert.ok(npm > guard, 'тесты стартуют до проверки результата CodeQL — красный сканер останется незамеченным');
 });
 
+test('e2e в CI прогоняет весь корпус, а не обрывается на трёх падениях', () => {
+  const ci = fs.readFileSync(path.join(repo, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const начало = ci.indexOf('\n  e2e:');
+  const конец = ci.indexOf('\n  docker:', начало);
+  assert.ok(начало >= 0 && конец > начало, 'в CI нет изолируемой задачи e2e — гейт потерял опору');
+  const задача = ci.slice(начало, конец);
+  // Конфиг держит maxFailures: 3 ради скорости локальной разработки, но в CI такой bailout
+  // прячет масштаб поломки: после трёх падений оставшиеся тесты не запускались вовсе.
+  assert.match(задача, /npx playwright test --max-failures=0/,
+    'e2e вернулся к bailout конфига: красный прогон показывает три падения вместо полного списка');
+});
+
 test('production env validation rejects request-time configuration errors before SSH', () => {
   const workflow = fs.readFileSync(path.join(repo, '.github', 'workflows', 'deploy.yml'), 'utf8');
   assert.match(workflow, /for key in 'FREE_DELIVERY_FROM', 'DELIVERY_CDEK_RUB', 'DELIVERY_YANDEX_RUB', 'DELIVERY_DRIVEE_RUB'/,

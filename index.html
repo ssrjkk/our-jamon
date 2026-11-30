@@ -1750,7 +1750,7 @@ function cardHtml(product) {
     }
 
     var plate = !product.image && productAges(product).length === 1;
-    return '<article class="product-card' + (product.image && !product.preview ? ' has-photo' : '') +
+    return '<article id="' + product.id + '" class="product-card' + (product.image && !product.preview ? ' has-photo' : '') +
       (state.openCards[product.id] ? ' is-open' : '') + '" data-reveal data-product-id="' + product.id + '">' +
       '<div>' +
       '<div class="card-media' + (product.image ? ' has-photo' : plate ? ' has-plate' : '') + '" data-reveal data-reveal-into="clip">' + productArt(product) +
