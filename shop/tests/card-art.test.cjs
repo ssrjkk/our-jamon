@@ -193,7 +193,7 @@ test('CSS: ярлык заполняет сетку как фото, подск�
 
 test('CSS: мобильный вход разгружен — плашки, контакт и цена на месте', () => {
   assert.match(staticCss, /@media \(max-width: 560px\) \{ \.distributor-bar \{[^}]*font-size: 0\.75rem/, 'дистрибьюторская плашка не сжата на мобильном');
-  assert.match(staticCss, /@media \(max-width: 899px\) \{ \.contact-widget \{ --contact-bottom: calc\(var\(--mobile-bar-h\) \+ 12px\)/, 'контакт не поднят над нижней панелью');
+  assert.match(staticCss, /@media \(max-width: 899px\) \{ \.contact-widget \{ --contact-bottom: calc\(var\(--mobile-bar-h\) \+ 15px\)/, 'контакт не поднят над нижней панелью');
   const demo = (/\.site-demo-notice \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
   assert.match(demo, /padding:\s*7px 0/, 'демо-баннер не ужат до одной строки');
   const price = (/\.price-value \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
@@ -216,11 +216,29 @@ test('CSS: нижняя плашка не зависит от браузерно
   }
   const bar = (/\.mobile-bottom-bar \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
   assert.match(bar, /padding:\s*10px 16px 22px/, 'плашка не держит постоянный зазор до нижнего края');
-  assert.match(staticCss, /--mobile-bar-h:\s*76px/, 'высота плашки не задана постоянной величиной');
+  assert.match(staticCss, /--mobile-bar-h:\s*77px/, 'высота плашки не задана постоянной величиной');
   const body = /(?:^|\n)body \{([\s\S]*?)\}/.exec(staticCss)?.[1] || '';
   assert.match(body, /padding-bottom:\s*calc\(var\(--mobile-bar-h\) \+ 8px\)/, 'документ не резервирует место под плашку');
   const sheet = (/\.cart-sheet \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
   assert.match(sheet, /max-height:\s*92vh;\s*max-height:\s*92svh/, 'шторка корзины считается по vh и уходит за панель Safari');
+});
+
+// От --mobile-bar-h зависят все нижние резервы: padding-bottom документа, scroll-margin
+// раскрытой карточки и подъём кнопки «Написать нам». Если у плашки меняют кнопку или
+// внутренние отступы, не трогая константу, резерв отстаёт на реальную разницу — плашка
+// снова ложится поверх контента, и заметным это становится только на телефоне.
+test('--mobile-bar-h равен высоте, которую плашка собирает из своих правил', () => {
+  const бар = (/\.mobile-bottom-bar \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
+  const кнопка = (/\.mobile-bar-btn \{([^}]*)\}/.exec(staticCss) || [])[1] || '';
+  const пад = /padding:\s*(\d+)px\s+\d+px\s+(\d+)px/.exec(бар);
+  const рамка = /border-top:\s*(\d+)px/.exec(бар);
+  const мин = /min-height:\s*(\d+)px/.exec(кнопка);
+  const константа = /--mobile-bar-h:\s*(\d+)px/.exec(staticCss);
+  assert.ok(пад && рамка && мин && константа, 'плашка потеряла слагаемые высоты — сверять нечего');
+  const собрано = Number(пад[1]) + Number(пад[2]) + Number(рамка[1]) + Number(мин[1]);
+  assert.equal(Number(константа[1]), собрано,
+    `константа ${константа[1]}px, а плашка из отступов ${пад[1]}/${пад[2]}px, рамки ${рамка[1]}px ` +
+    `и кнопки ${мин[1]}px собирается в ${собрано}px`);
 });
 
 test('единственный формат — не выбор: строка без заголовка группы', () => {

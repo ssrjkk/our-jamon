@@ -852,13 +852,18 @@ test('плашка корзины не двигается, когда листа
       отступСнизу: getComputedStyle(bar).paddingBottom,
       доКрая: Math.round(window.innerHeight - rect.bottom),
       доКнопки: Math.round(rect.bottom - кнопка.bottom),
+      константа: Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mobile-bar-h'))),
+      доКонтакта: Math.round(rect.top - document.querySelector('.contact-trigger').getBoundingClientRect().bottom),
     };
   });
   const до = await геометрия();
   expect(до.отступСнизу, 'плашка не резервирует место под домашний индикатор').toBe('22px');
   expect(до.доКрая, 'плашка оторвана от нижнего края вьюпорта').toBe(0);
   expect(до.доКнопки, 'кнопка утоплена в нижний край плашки').toBeGreaterThanOrEqual(20);
-  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom), 'документ не резервирует место под плашку').toBe('84px');
+  expect(до.высота, 'плашка перестала занимать то, что зарезервировано под неё').toBe(77);
+  expect(до.константа, 'константа --mobile-bar-h разошлась с реальной высотой плашки').toBe(до.высота);
+  expect(до.доКонтакта, 'зазор между плашкой и кнопкой «Написать нам» стал другой').toBe(15);
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom), 'документ не резервирует место под плашку').toBe('85px');
   await page.evaluate(() => window.scrollTo({ top: Math.round(document.body.scrollHeight / 2), behavior: 'instant' }));
   await page.waitForTimeout(250);
   expect(await геометрия(), 'прокрутка меняет геометрию плашки').toEqual(до);
