@@ -902,7 +902,18 @@ test('когда Safari отрывает плашку от нижнего кра
 
   const низ = await page.evaluate(() => Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().bottom));
   expect(низ, 'симуляция не оторвала плашку от нижнего края').toBe(844 - сдвиг);
-  const полоса = await page.screenshot({ clip: { x: 0, y: низ + 1, width: 390, height: 844 - низ - 2 } });
+
+  // Полосу меряем на ШИРИНУ ПЛАШКИ, а не на ширину экрана. Замерено на этом дереве: на
+  // desktop- и tablet-профиле плашка занимает 380px из 390 — `scrollbar-gutter: stable`
+  // отъедает десяток пикселей под полосу прокрутки, и fixed-плашка (left:0; right:0)
+  // стоит внутри content-box. Те самые 10px справа и давали «105 чужих пикселей»
+  // (21 строка × 5 отсчётов с шагом 2) — это желобок скроллбара, а не открытая плашкой
+  // полоса: на мобильном профиле, где Safari не рисует классический скроллбар, плашка
+  // wide 390px и чужих пикселей ноль. Инвариант другой: bleed обязан закрывать полосу на
+  // всю ширину самой плашки — ровно то, что ниже и проверяется.
+  const ширина = await page.evaluate(() => Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().width));
+  expect(ширина, 'плашка не занимает почти всю ширину вьюпорта — сравнивать полосу не с чем').toBeGreaterThan(300);
+  const полоса = await page.screenshot({ clip: { x: 0, y: низ + 1, width: ширина, height: 844 - низ - 2 } });
   const { data, info } = await sharp(полоса).raw().toBuffer({ resolveWithObject: true });
   const чужие = [];
   for (let y = 0; y < info.height; y += 2) {
@@ -918,7 +929,8 @@ test('когда Safari отрывает плашку от нижнего кра
 
   // Bleed декоративный: он не имеет права перехватывать тапы в полосе под плашкой.
   const подПлашкой = await page.evaluate((низ) => {
-    const элемент = document.elementFromPoint(195, низ + 20);
+    const середина = Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().width / 2);
+    const элемент = document.elementFromPoint(середина, низ + 20);
     return { тег: элемент ? элемент.tagName.toLowerCase() : null, вПлашке: !!(элемент && элемент.closest('.mobile-bottom-bar')) };
   }, низ);
   expect(подПлашкой.вПлашке, `в полосе под плашкой тап перехватывает ${подПлашкой.тег}`).toBe(false);
