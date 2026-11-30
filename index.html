@@ -356,6 +356,14 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 
 /* НИЖНЯ МОБИЛЬНАЯ ПАНЕЛЬ */
 .mobile-bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; background-color: var(--hoof-graphite); color: var(--fat-white); padding: 10px 16px 22px; border-top: 1px solid var(--graphite-muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Safari при сворачивании своей панели меняет высоту layout-вьюпорта, а плашка приклеена к
+   bottom:0 — в момент пересчёта она отходит от нижнего края экрана, и под ней остаётся полоса
+   кремового фона. Константой --mobile-bar-h это не лечится: она описывает высоту плашки, а не
+   то, куда её приклеил браузер. Поэтому фон плашки продолжается под ней за пределы экрана:
+   любой зазор, который образует Safari, закрыт тем же графитом. Системный inset и печать
+   страницы под панелью Safari для этого не нужны — оба запрещены гейтом, потому что Safari
+   пересчитывает inset прямо во время прокрутки. */
+.mobile-bottom-bar::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background-color: var(--hoof-graphite); pointer-events: none; }
 .mobile-bar-label { font-size: 0.75rem; color: var(--bone-line); }
 #mobile-bar-summary { font-weight: 600; font-size: 0.9375rem; }
 @media (min-width: 900px) { .mobile-bottom-bar { display: none; } }
