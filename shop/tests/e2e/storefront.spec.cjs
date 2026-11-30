@@ -836,6 +836,137 @@ test('якорь отдела приземляется ниже липких п�
   }
 });
 
+test('плашка корзины не двигается, когда листают страницу', async ({ page }) => {
+  // iPhone Safari сворачивает свою нижнюю панель при прокрутке. Как только зазоры считались
+  // от env(safe-area-inset-bottom), плашка подпрыгивала на глазах именно в этот момент.
+  // Здесь меряем живой DOM: высота, внутренний отступ и привязка к нижнему краю не должны
+  // меняться от прокрутки, а константа обязана разворачиваться в реальные пиксели.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${staticURL}/index.html`);
+  const геометрия = () => page.evaluate(() => {
+    const bar = document.querySelector('.mobile-bottom-bar');
+    const rect = bar.getBoundingClientRect();
+    const кнопка = document.getElementById('mobile-cart-btn').getBoundingClientRect();
+    return {
+      высота: Math.round(rect.height),
+      отступСнизу: getComputedStyle(bar).paddingBottom,
+      доКрая: Math.round(window.innerHeight - rect.bottom),
+      доКнопки: Math.round(rect.bottom - кнопка.bottom),
+    };
+  });
+  const до = await геометрия();
+  expect(до.отступСнизу, 'плашка не резервирует место под домашний индикатор').toBe('22px');
+  expect(до.доКрая, 'плашка оторвана от нижнего края вьюпорта').toBe(0);
+  expect(до.доКнопки, 'кнопка утоплена в нижний край плашки').toBeGreaterThanOrEqual(20);
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom), 'документ не резервирует место под плашку').toBe('84px');
+  await page.evaluate(() => window.scrollTo({ top: Math.round(document.body.scrollHeight / 2), behavior: 'instant' }));
+  await page.waitForTimeout(250);
+  expect(await геометрия(), 'прокрутка меняет геометрию плашки').toEqual(до);
+});
+
+test('тап по карточке доводит покупателя до описания и расчёта цены', async ({ page }, info) => {
+  // Раскрытие проверяется на телефонном профиле: тап существует только при тач-эмуляции,
+  // а дефект жил именно там, где карточка не влезает в кадр.
+  test.skip(info.project.name !== 'mobile', 'тап по карточке проверяется на профиле с тач-эмуляцией');
+  // Кадр карточки на телефоне 320px: описание, поле веса и сумма лежат под ним, то есть
+  // за нижним краем экрана. Пока тап не раскрывал карточку, покупатель видел мёртвую
+  // картинку — и жаловался, что описание и калькулятор «не видны».
+  const кусок = catalog.products.find((product) => product.kind === 'piece');
+  const второйКусок = catalog.products.filter((product) => product.kind === 'piece')[1];
+  const сСоставом = [...catalog.products].sort((a, b) =>
+    (b.description || '').length - (a.description || '').length)[0];
+  expect(сСоставом.description.length, 'в прайсе нет длинного состава — проверке нечего раскрывать').toBeGreaterThan(240);
+  expect(второйКусок, 'в прайсе меньше двух кусковых позиций — проверке нечего оставлять закрытым').toBeTruthy();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ошибки = [];
+  page.on('pageerror', (event) => ошибки.push(event.message));
+  await page.goto(`${staticURL}/index.html`);
+  await page.locator('.product-card').first().waitFor();
+
+  const кадр = (id) => page.evaluate((товар) => {
+    const карта = document.querySelector(`.product-card[data-product-id="${товар}"]`);
+    const слот = карта.querySelector('.selector-dynamic-slot');
+    const описание = карта.querySelector('.card-desc');
+    const рамка = слот.getBoundingClientRect();
+    const плашка = document.querySelector('.mobile-bottom-bar');
+    const ссылка = карта.querySelector('.card-open');
+    const цели = (ссылка.getAttribute('aria-controls') || '').split(' ').filter(Boolean);
+    return {
+      видна: getComputedStyle(карта).opacity === '1',
+      раскрыта: карта.classList.contains('is-open'),
+      расчётВКадре: рамка.top >= 0 && рамка.bottom <= window.innerHeight - плашка.offsetHeight,
+      обрезано: описание ? описание.scrollHeight > описание.clientHeight + 1 : null,
+      фокусВРасчёте: слот === document.activeElement || слот.contains(document.activeElement),
+      корзина: document.getElementById('header-cart-count').textContent.trim(),
+      якорь: ссылка.getAttribute('href') === '#' + товар && location.hash === '#' + товар,
+      ссылки: ссылка.tagName === 'A' && !ссылка.closest('button'),
+      цели: цели.length > 0 && цели.every((цель) => document.querySelectorAll(`#${цель}`).length === 1),
+    };
+  }, id);
+  const навести = async (id) => {
+    await page.locator(`.product-card[data-product-id="${id}"] .card-media`).scrollIntoViewIfNeeded();
+    await page.evaluate(() => window.scrollBy({ top: -40, behavior: 'instant' }));
+    await expect.poll(() => кадр(id), { message: 'карточка не показалась — слой движения не доехал' }).toMatchObject({ видна: true });
+  };
+
+  // 1. Кусковой хамон: до тапа расчёта в кадре нет, после — целиком в кадре, и фокус
+  // переехал в блок расчёта. Корзина при этом обязана остаться пустой.
+  await навести(кусок.id);
+  expect((await кадр(кусок.id)).расчётВКадре, 'расчёт и так в кадре: проверка станет холостой').toBe(false);
+  await page.locator(`.product-card[data-product-id="${кусок.id}"] .card-media`).tap();
+  await expect.poll(() => кадр(кусок.id), { message: 'тап по фотографии не показал калькулятор веса' })
+    .toMatchObject({ раскрыта: true, расчётВКадре: true, фокусВРасчёте: true, корзина: '0', цели: true, ссылки: true });
+
+  // 2. Позиция с составом: тап по названию снимает обрезку в три строки, показывает сумму
+  // и оставляет в адресе якорь товара — карточку можно отправить ссылкой, как в движке.
+  await page.locator(`[data-dept="dept-${сСоставом.category}"]`).click();
+  await навести(сСоставом.id);
+  expect(await кадр(сСоставом.id), 'состав обрезан, а расчёт уехал за экран — тап обязан это исправить')
+    .toMatchObject({ раскрыта: false, обрезано: true, расчётВКадре: false, якорь: false });
+  await page.locator(`.product-card[data-product-id="${сСоставом.id}"] .card-open`).click();
+  await expect.poll(() => кадр(сСоставом.id), { message: 'тап по названию не раскрыл описание и расчёт' })
+    .toMatchObject({ раскрыта: true, обрезано: false, расчётВКадре: true, корзина: '0', якорь: true });
+
+  // 3. Повторный тап по уже раскрытой карточке не дёргает страницу: прыжок на том месте,
+  // где покупатель уже читает, выглядит как сбой прокрутки.
+  const прокрутка = await page.evaluate(() => window.scrollY);
+  await page.locator(`.product-card[data-product-id="${сСоставом.id}"] .card-meta`).tap();
+  await page.waitForTimeout(500);
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - прокрутка), 'повторный тап перекрутил страницу').toBeLessThan(2);
+
+  // 4. Раскрытие переживает смену отдела: состояние живёт в state, а не в классе узла.
+  await page.locator(`[data-dept="dept-${кусок.category}"]`).click();
+  expect((await кадр(кусок.id)).раскрыта, 'смена отдела схлопнула раскрытую карточку').toBe(true);
+
+  // 5. Тап по живому контролу остаётся работой с контролем, а не раскрытием карточки:
+  // иначе покупатель, который жмёт в поле веса, теряет ввод вместе с фокусом.
+  await навести(второйКусок.id);
+  await page.locator(`label[for="custom-weight-${второйКусок.id}"]`).tap();
+  await page.waitForTimeout(500);
+  expect(await кадр(второйКусок.id), 'тап по полю веса ушёл в раскрытие карточки').toMatchObject({ раскрыта: false, корзина: '0' });
+  expect(await page.evaluate(() => document.activeElement.id), 'тап по полю веса не попал в поле ввода')
+    .toBe(`custom-weight-${второйКусок.id}`);
+
+  // 6. Тап по кнопке добавления кладёт ровно одну позицию и не прокручивает карточку.
+  await page.locator(`.product-card[data-product-id="${второйКусок.id}"] .add-btn`).tap();
+  await page.waitForTimeout(500);
+  expect(await кадр(второйКусок.id), 'клик по «Добавить в корзину» ещё и раскрыл карточку')
+    .toMatchObject({ раскрыта: false, корзина: '1' });
+
+  expect(ошибки, 'раскрытие карточки ломает скрипт витрины').toEqual([]);
+  const дубли = await page.evaluate(() => {
+    const встреченные = new Set();
+    const повторы = [];
+    for (const узел of document.querySelectorAll('[id]')) {
+      if (встреченные.has(узел.id)) повторы.push(узел.id);
+      встреченные.add(узел.id);
+    }
+    return повторы;
+  });
+  expect(дубли, 'раскрытие карточки продублировало id в живом DOM').toEqual([]);
+});
+
 test('сообщение об ошибке поля красится цветом ошибки, а не обычным текстом', async ({ page }) => {
   await page.goto('/admin');
   await page.getByLabel('Пароль администратора').fill('совсем-неверный-пароль');

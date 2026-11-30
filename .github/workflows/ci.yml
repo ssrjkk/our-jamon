@@ -65,6 +65,9 @@ jobs:
       run:
         working-directory: shop
     steps:
+      # Checkout первым: у задачи рабочий каталог shop, и guard до выгрузки падал бы
+      # «No such file or directory», не доходя до проверки результата CodeQL.
+      - uses: actions/checkout@v4
       - name: Require green CodeQL
         env:
           ACTIONS_RESULT: ${{ needs.analyze-actions.result }}
@@ -73,7 +76,6 @@ jobs:
           set -euo pipefail
           [[ "$ACTIONS_RESULT" == 'success' ]] || { echo "CodeQL actions is not green: $ACTIONS_RESULT" >&2; exit 1; }
           [[ "$JAVASCRIPT_RESULT" == 'success' ]] || { echo "CodeQL JavaScript is not green: $JAVASCRIPT_RESULT" >&2; exit 1; }
-      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24"

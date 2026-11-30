@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Наш Хамон — хамон, оливки и сыры в Санкт-Петербурге</title>
 <link rel="icon" type="image/svg+xml" href="brand/logo-stacked.svg">
 <link rel="canonical" href="https://ssrjkk.github.io/our-jamon/">
@@ -45,6 +45,10 @@
   --font-sans: 'Geologica', Arial, sans-serif;
   --container: 1320px;
   --header-h: 64px;
+  /* Высота нижней панели с корзиной. Постоянная, а не env(safe-area-inset-bottom):
+     Safari пересчитывает тот inset, когда сворачивает свою панель при прокрутке, и
+     плашка начинала подпрыгивать прямо во время листания. */
+  --mobile-bar-h: 76px;
   --stories-h: 123.5px;
   --radius: 10px;
   --scrim: rgba(36, 27, 23, 0.55);
@@ -94,7 +98,7 @@ body {
   min-height: 100vh;
   overflow-x: hidden;
   overflow-x: clip;
-  padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(var(--mobile-bar-h) + 8px);
 }
 @media (min-width: 900px) { body { padding-bottom: 0; } }
 a, button, input, select, textarea { font: inherit; color: inherit; }
@@ -121,7 +125,7 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 .menu-group { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
 .menu-backdrop { position: fixed; inset: 0; z-index: 62; background-color: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 0.28s ease; }
 .menu-backdrop.is-open { opacity: 1; pointer-events: auto; }
-.menu-drawer { position: fixed; inset: 0 auto 0 0; z-index: 63; width: min(360px, 92vw); background: var(--paper-salt); border-right: 1px solid var(--bone-line); border-radius: 0 var(--radius) var(--radius) 0; display: flex; flex-direction: column; overflow-y: auto; padding: 18px 22px calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-106%); transition: transform .25s; }
+.menu-drawer { position: fixed; inset: 0 auto 0 0; z-index: 63; width: min(360px, 92vw); background: var(--paper-salt); border-right: 1px solid var(--bone-line); border-radius: 0 var(--radius) var(--radius) 0; display: flex; flex-direction: column; overflow-y: auto; padding: 18px 22px 28px; transform: translateX(-106%); transition: transform .25s; }
 .menu-drawer.is-open { transform: translate(0, 0); }
 .menu-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--bone-line); margin-bottom: 10px; }
 .menu-link { display: flex; align-items: center; min-height: 52px; font-size: 1.0625rem; font-weight: 500; text-decoration: none; color: var(--hoof-graphite); border-bottom: 1px solid var(--bone-line); transition: color 0.15s ease; }
@@ -230,7 +234,17 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 .card-meta { font-size: 0.8125rem; color: var(--cured-ruby); font-weight: 500; margin-top: 4px; }
 .card-desc { font-size: 0.9375rem; color: var(--graphite-muted); margin-top: 8px; max-width: 60ch; }
 .catalog-grid .card-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-.selector-dynamic-slot { border-top: 1px solid var(--bone-line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+/* Тап по карточке снимает обрезку: состав и пищевая ценность в прайсе длиннее трёх
+   строк, и без раскрытия их нельзя прочитать ни одним способом. */
+.product-card.is-open .card-desc { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+.selector-dynamic-slot { border-top: 1px solid var(--bone-line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; outline-offset: 6px; }
+/* Заголовок карточки — ссылка на якорь товара, как в движке: тап по ней раскрывает
+   карточку на месте и оставляет адрес, который можно отправить. Рамку себе рисовать
+   не нужно — в отличие от кнопки, ссылка не обязана вмещать глифы засечного шрифта
+   с line-height 1.18, и вёрстка карточки от её появления не двигается. */
+.card-title a { text-decoration: none; }
+.card-title a:hover { text-decoration: underline; }
+@media (max-width: 899px) { .product-card { scroll-margin-bottom: calc(var(--mobile-bar-h) + 12px); } }
 .selector-caption { font-size: 0.8125rem; color: var(--graphite-muted); display: flex; justify-content: space-between; gap: 8px; }
 .options-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
 .option-chip { min-height: 44px; padding: 6px 12px; border: 1px solid var(--bone-line); background-color: var(--paper-salt); font-size: 0.8125rem; font-weight: 500; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.2; border-radius: var(--radius); transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, transform 0.15s ease; }
@@ -312,12 +326,12 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 .footer-legal > strong { font-weight: 600; color: var(--cured-ruby); }
 .footer-legal p { font-size: 0.8125rem; color: var(--graphite-muted); max-width: 88ch; overflow-wrap: anywhere; }
 
-.contact-widget { --contact-bottom: max(16px, env(safe-area-inset-bottom, 0px)); }
-@media (max-width: 899px) { .contact-widget { --contact-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
-.contact-trigger { position: fixed; right: max(12px, env(safe-area-inset-right, 0px)); bottom: var(--contact-bottom); z-index: 35; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border: 1px solid var(--cured-ruby); border-radius: var(--radius); background: var(--paper-salt); color: var(--cured-ruby); box-shadow: var(--lift-shadow); font: 500 .875rem/1.4 var(--font-sans); }
+.contact-widget { --contact-bottom: 16px; }
+@media (max-width: 899px) { .contact-widget { --contact-bottom: calc(var(--mobile-bar-h) + 12px); } }
+.contact-trigger { position: fixed; right: 12px; bottom: var(--contact-bottom); z-index: 35; display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 16px; border: 1px solid var(--cured-ruby); border-radius: var(--radius); background: var(--paper-salt); color: var(--cured-ruby); box-shadow: var(--lift-shadow); font: 500 .875rem/1.4 var(--font-sans); }
 .contact-trigger:hover { background: var(--fat-white); }
 .contact-widget[inert], [inert] .contact-widget { visibility: hidden; }
-.contact-panel { position: fixed; inset: auto max(12px, env(safe-area-inset-right, 0px)) calc(var(--contact-bottom) + 60px) auto; margin: 0; width: min(320px, calc(100% - 24px)); max-height: calc(100dvh - var(--contact-bottom) - 84px); overflow-y: auto; padding: 20px; border: 1px solid var(--bone-line); border-radius: var(--radius); background: var(--fat-white); color: var(--hoof-graphite); box-shadow: var(--lift-shadow); font: 400 .875rem/1.5 var(--font-sans); }
+.contact-panel { position: fixed; inset: auto 12px calc(var(--contact-bottom) + 60px) auto; margin: 0; width: min(320px, calc(100% - 24px)); max-height: calc(100dvh - var(--contact-bottom) - 84px); overflow-y: auto; padding: 20px; border: 1px solid var(--bone-line); border-radius: var(--radius); background: var(--fat-white); color: var(--hoof-graphite); box-shadow: var(--lift-shadow); font: 400 .875rem/1.5 var(--font-sans); }
 .contact-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .contact-head h2 { font: 700 1.5rem/1.15 var(--font-serif); color: var(--cured-ruby); }
 .contact-close { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 1px solid var(--bone-line); border-radius: var(--radius); color: var(--cured-ruby); }
@@ -334,12 +348,11 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 .contact-link:first-child:hover { background: var(--cured-ruby-hover); }
 .contact-link:first-child:focus-visible { outline-offset: 3px; }
 @media (max-width: 899px) {
-  .contact-widget { --contact-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
-  .site-footer { padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px)); }
+  .site-footer { padding-bottom: calc(var(--mobile-bar-h) + 76px); }
 }
 
 /* НИЖНЯ МОБИЛЬНАЯ ПАНЕЛЬ */
-.mobile-bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; background-color: var(--hoof-graphite); color: var(--fat-white); padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--graphite-muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mobile-bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; background-color: var(--hoof-graphite); color: var(--fat-white); padding: 10px 16px 22px; border-top: 1px solid var(--graphite-muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mobile-bar-label { font-size: 0.75rem; color: var(--bone-line); }
 #mobile-bar-summary { font-weight: 600; font-size: 0.9375rem; }
 @media (min-width: 900px) { .mobile-bottom-bar { display: none; } }
@@ -348,10 +361,10 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 /* КОРЗИНА */
 .cart-backdrop { position: fixed; inset: 0; z-index: 50; background-color: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 0.28s ease; }
 .cart-backdrop.is-open { opacity: 1; pointer-events: auto; }
-.cart-sheet { position: fixed; z-index: 51; background-color: var(--paper-salt); display: flex; flex-direction: column; justify-content: space-between; left: 0; right: 0; bottom: 0; max-height: 92vh; overflow: hidden; border-top: 1px solid var(--hoof-graphite); border-radius: var(--radius) var(--radius) 0 0; transform: translateY(102%); transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
+.cart-sheet { position: fixed; z-index: 51; background-color: var(--paper-salt); display: flex; flex-direction: column; justify-content: space-between; left: 0; right: 0; bottom: 0; max-height: 92vh; max-height: 92svh; overflow: hidden; border-top: 1px solid var(--hoof-graphite); border-radius: var(--radius) var(--radius) 0 0; transform: translateY(102%); transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
 .cart-sheet.is-open { transform: translate(0, 0); }
 @media (min-width: 768px) {
-  .cart-sheet { top: 0; bottom: 0; left: auto; right: 0; width: 100%; max-width: 480px; max-height: 100vh; border-top: none; border-left: 1px solid var(--hoof-graphite); border-radius: var(--radius) 0 0 var(--radius); transform: translateX(102%); }
+  .cart-sheet { top: 0; bottom: 0; left: auto; right: 0; width: 100%; max-width: 480px; max-height: 100vh; max-height: 100svh; border-top: none; border-left: 1px solid var(--hoof-graphite); border-radius: var(--radius) 0 0 var(--radius); transform: translateX(102%); }
 }
 .cart-head { padding: 18px 20px; background-color: var(--fat-white); border-bottom: 1px solid var(--bone-line); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .cart-head-title { font-family: var(--font-serif); font-size: 1.5rem; font-weight: 700; }
@@ -396,7 +409,7 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 .form-status-box { padding: 12px; font-size: .875rem; border: 1px solid var(--bone-line); border-radius: var(--radius); background-color: var(--fat-white); line-height: 1.5; overflow-wrap: anywhere; }
 .form-status-box.error { border-color: var(--cured-ruby); color: var(--cured-ruby); }
 .form-status-box.success { border-color: var(--brine-olive); background-color: var(--brine-olive-soft); }
-.cart-foot { padding: 16px 20px calc(16px + env(safe-area-inset-bottom, 0px)); background-color: var(--fat-white); border-top: 1px solid var(--bone-line); display: flex; flex-direction: column; gap: 12px; }
+.cart-foot { padding: 16px 20px 18px; background-color: var(--fat-white); border-top: 1px solid var(--bone-line); display: flex; flex-direction: column; gap: 12px; }
 .cart-total-line { display: flex; justify-content: space-between; align-items: baseline; }
 .cart-total-label { font-size: 0.875rem; color: var(--graphite-muted); }
 .cart-total-sum { font-family: var(--font-serif); font-size: 1.5rem; font-weight: 700; }
@@ -1462,6 +1475,7 @@ var state = {
   selectedOptionByProduct: {},
   bulkWeightByProduct: {},
   customWeightByProduct: {},
+  openCards: {},
   cart: [],
   customer: {
     name: '', phone: '',
@@ -1736,16 +1750,18 @@ function cardHtml(product) {
     }
 
     var plate = !product.image && productAges(product).length === 1;
-    return '<article class="product-card' + (product.image && !product.preview ? ' has-photo' : '') + '" data-reveal data-product-id="' + product.id + '">' +
+    return '<article class="product-card' + (product.image && !product.preview ? ' has-photo' : '') +
+      (state.openCards[product.id] ? ' is-open' : '') + '" data-reveal data-product-id="' + product.id + '">' +
       '<div>' +
       '<div class="card-media' + (product.image ? ' has-photo' : plate ? ' has-plate' : '') + '" data-reveal data-reveal-into="clip">' + productArt(product) +
       (product.preview ? '' : '<div class="olive-stage" id="olive-stage-' + product.id + '" aria-hidden="true"></div>') + '</div>' +
-      '<div class="card-header-row"><h3 class="card-title">' + escapeHtml(product.title) + '</h3>' +
+      '<div class="card-header-row"><h3 class="card-title"><a class="card-open" href="#' + product.id + '" data-action="open-card" data-product-id="' + product.id +
+      '" aria-controls="' + (product.description ? 'desc-' + product.id + ' ' : '') + 'calc-' + product.id + '">' + escapeHtml(product.title) + '</a></h3>' +
       (product.category !== 'extras' && pricePer100 > 0 ? '<span class="rate-per-100">' + formatRub(pricePer100) + ' / 100\u00A0г</span>' : '') + '</div>' +
       '<div class="card-meta tabular">' + metaText + '</div>' +
-      (product.description ? '<p class="card-desc">' + escapeHtml(product.description) + '</p>' : '') +
+      (product.description ? '<p class="card-desc" id="desc-' + product.id + '">' + escapeHtml(product.description) + '</p>' : '') +
       '</div>' +
-      '<div class="selector-dynamic-slot">' + optionsHtml +
+      '<div class="selector-dynamic-slot" id="calc-' + product.id + '" tabindex="-1">' + optionsHtml +
       '<div class="card-footer">' +
       '<div class="price-stack"><span class="price-label" id="price-caption-' + product.id + '">' +
       (active.canAdd ? active.priceCaption : custom ? 'Укажите вес' : 'Нет в наличии') + '</span>' +
@@ -2697,6 +2713,27 @@ function activateTab(name) {
   // её прямоугольник ещё нулевой, а прятать под невидимой панелью нельзя.
   requestAnimationFrame(function () { window.dispatchEvent(new Event('nh-panel-change')); });
 }
+// Тап по карточке обязан что-то менять. На телефоне кадр 320px выталкивает описание,
+// поле веса и цену за нижний край, и покупатель решает, что карточка мёртвая.
+// Раскрываем её на месте: отдельного слоя нет, потому что и расчёт, и описание уже
+// лежат в DOM — их только не видно.
+function openCard(productId) {
+  var card = document.querySelector('.product-card[data-product-id="' + productId + '"]');
+  var slot = card && card.querySelector('.selector-dynamic-slot');
+  if (!slot) return;
+  if (!state.openCards[productId]) { state.openCards[productId] = true; card.classList.add('is-open'); }
+  var bar = document.querySelector('.mobile-bottom-bar');
+  // offsetHeight, а не offsetParent: у фиксированной плашки offsetParent всегда null,
+  // а на десктопе она display:none — там и высота нулевая, то есть резерв не нужен.
+  var reserve = (bar ? bar.offsetHeight : 0) + 12;
+  var box = slot.getBoundingClientRect();
+  // Прокручиваем только когда расчёта правда не видно: прыжок на карточку, которая
+  // уже целиком в кадре, читается как сбой, а не как отклик.
+  if (box.bottom > window.innerHeight - reserve || box.top < 0) {
+    card.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'end' });
+  }
+  slot.focus({ preventScroll: true });
+}
 function navigateTarget(target, scrollTo, recordHistory, keepTabFocus) {
   var dept = DEPT_ORDER.find(function (d) { return d.id === target; });
   var product = findProduct(target);
@@ -2885,6 +2922,27 @@ document.addEventListener('DOMContentLoaded', function () {
     var addBtn = e.target.closest('[data-action="add-to-cart"]');
     if (addBtn && !addBtn.disabled) {
       addProductToCart(addBtn.getAttribute('data-product-id'), addBtn);
+      return;
+    }
+    var opener = e.target.closest('[data-action="open-card"]');
+    if (opener) {
+      var cardId = opener.getAttribute('data-product-id');
+      // Ссылку гасим сами и пишем якорь через pushState: переход по href поднял бы
+      // hashchange, а navigateTarget сбрасывает поиск с фильтрами и липнет к началу
+      // карточки — покупателю после тапа нужно ровно противоположное.
+      if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) {
+        e.preventDefault();
+        if (location.hash !== '#' + cardId) history.pushState(null, '', '#' + cardId);
+      }
+      openCard(cardId);
+      return;
+    }
+    // Тап «куда попало» по карточке тоже раскрывает её. Живые контролы исключаем:
+    // чип, поле веса и активная кнопка уже разобраны ветками выше, а по неактивной
+    // кнопке (>2 000 г или «цена уточняется») больше делать нечего — показываем расчёт.
+    var card = e.target.closest('.product-card');
+    if (card && !e.target.closest('a, label, input, button:not(:disabled)')) {
+      openCard(card.getAttribute('data-product-id'));
     }
   });
 

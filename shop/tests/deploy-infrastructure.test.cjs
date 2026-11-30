@@ -79,6 +79,25 @@ test('production deploy запускается только после успе�
   assert.doesNotMatch(workflow, /workflow_dispatch:/);
 });
 
+// В gates рабочий каталог — shop, а каталога нет до выгрузки. Guard результата CodeQL
+// до checkout падал с «No such file or directory» за 2 секунды: задача краснела, не дойдя
+// ни до проверки результата, ни до тестов (это и убило gates в PR #17).
+test('gates выгружает репозиторий раньше, чем проверяет результат CodeQL', () => {
+  const ci = fs.readFileSync(path.join(repo, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const начало = ci.indexOf('\n  gates:');
+  const конец = ci.indexOf('\n  build:', начало);
+  assert.ok(начало >= 0 && конец > начало, 'в CI нет изолируемой задачи gates — гейт потерял опору');
+  const задача = ci.slice(начало, конец);
+  assert.match(задача, /working-directory: shop/, 'gates больше не собирается из подкаталога — проверку порядка шагов пора пересматривать');
+  const выгрузка = задача.indexOf('actions/checkout@v4');
+  const guard = задача.indexOf('name: Require green CodeQL');
+  assert.ok(выгрузка >= 0, 'в gates нет выгрузки репозитория');
+  assert.ok(guard >= 0, 'в gates нет шага проверки результата CodeQL');
+  assert.ok(выгрузка < guard, 'guard CodeQL идёт до checkout и упадёт в несуществующем рабочем каталоге');
+  const npm = задача.indexOf('npm ci');
+  assert.ok(npm > guard, 'тесты стартуют до проверки результата CodeQL — красный сканер останется незамеченным');
+});
+
 test('production env validation rejects request-time configuration errors before SSH', () => {
   const workflow = fs.readFileSync(path.join(repo, '.github', 'workflows', 'deploy.yml'), 'utf8');
   assert.match(workflow, /for key in 'FREE_DELIVERY_FROM', 'DELIVERY_CDEK_RUB', 'DELIVERY_YANDEX_RUB', 'DELIVERY_DRIVEE_RUB'/,
