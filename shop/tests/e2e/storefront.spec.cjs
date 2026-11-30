@@ -879,6 +879,22 @@ test('когда Safari отрывает плашку от нижнего кра
   const sharp = require('sharp');
   const сдвиг = 44;
   const графит = [36, 27, 23];
+
+  // Область правки — только телефонная вёрстка. На компьютерной ширине плашка скрыта, и
+  // ::after не генерирует бокс, поэтому bleed там не может ни закрасить, ни перехватить.
+  // Без этой проверки потеря правила @media (min-width: 900px) вылилась бы в графитовую
+  // полосу высотой в экран на десктопе, где дефекта никогда не было.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${staticURL}/index.html`);
+  const наКомпе = await page.evaluate(() => {
+    const плашка = document.querySelector('.mobile-bottom-bar');
+    const rect = плашка.getBoundingClientRect();
+    return { display: getComputedStyle(плашка).display, высота: Math.round(rect.height), ширина: Math.round(rect.width) };
+  });
+  expect(наКомпе.display, `на 1440px плашка не скрыта: ${JSON.stringify(наКомпе)}`).toBe('none');
+  expect(наКомпе.высота, `на 1440px плашка занимает ${наКомпе.высота}px по высоте — bleed рисуется на компьютере`).toBe(0);
+  expect(наКомпе.ширина, `на 1440px плашка занимает ${наКомпе.ширина}px по ширине`).toBe(0);
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${staticURL}/index.html`);
   await page.waitForSelector('.mobile-bottom-bar');
