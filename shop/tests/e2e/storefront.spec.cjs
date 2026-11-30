@@ -869,6 +869,98 @@ test('плашка корзины не двигается, когда листа
   expect(await геометрия(), 'прокрутка меняет геометрию плашки').toEqual(до);
 });
 
+test('когда Safari отрывает плашку от нижнего края, под ней остаётся её же фон', async ({ page }) => {
+  // Safari при сворачивании своей панели пересчитывает высоту layout-вьюпорта, и плашка,
+  // приклеенная к bottom:0, на несколько кадров отходит от нижнего края экрана. Если под ней
+  // голый фон страницы — получается кремовая полоса прямо под графитом. Здесь артефакт
+  // воспроизводится синтетически: плашку поднимаем на высоту панели Safari и смотрим, каким
+  // цветом закрыта полоса под ней. Поведение собственной панели телефона по-прежнему
+  // проверяется только телефоном (RELEASE.md, ручной чек-лист).
+  const sharp = require('sharp');
+  const сдвиг = 44;
+  const графит = [36, 27, 23];
+
+  // Область правки — только телефонная вёрстка. На компьютерной ширине плашка скрыта, и
+  // ::after не генерирует бокс, поэтому bleed там не может ни закрасить, ни перехватить.
+  // Без этой проверки потеря правила @media (min-width: 900px) вылилась бы в графитовую
+  // полосу высотой в экран на десктопе, где дефекта никогда не было.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${staticURL}/index.html`);
+  const наКомпе = await page.evaluate(() => {
+    const плашка = document.querySelector('.mobile-bottom-bar');
+    const rect = плашка.getBoundingClientRect();
+    return { display: getComputedStyle(плашка).display, высота: Math.round(rect.height), ширина: Math.round(rect.width) };
+  });
+  expect(наКомпе.display, `на 1440px плашка не скрыта: ${JSON.stringify(наКомпе)}`).toBe('none');
+  expect(наКомпе.высота, `на 1440px плашка занимает ${наКомпе.высота}px по высоте — bleed рисуется на компьютере`).toBe(0);
+  expect(наКомпе.ширина, `на 1440px плашка занимает ${наКомпе.ширина}px по ширине`).toBe(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${staticURL}/index.html`);
+  await page.waitForSelector('.mobile-bottom-bar');
+  const низДо = await page.evaluate(() => Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().bottom));
+  expect(низДо, 'до симуляции плашка не приклеена к нижнему краю вьюпорта').toBe(844);
+
+  // Состояние моделим по тому признаку, который меняет Safari: нижний край плашки на 44px
+  // выше нижнего края экрана. Отмена создавшейся транзиции обязательна: блок
+  // prefers-reduced-motion прижимает transition-duration, не задавая свойства, поэтому
+  // transition-property остаётся начальным all и любая инлайн-правка запускает транзицию —
+  // а она в каскаде выше инлайна, включая !important.
+  // В headless-прогоне её startTime не проставляется (замерено: pending,
+  // currentTime 0) и она держит прежнее дно; отменённая транзиция значение не применяет.
+  // Через transform подъём не выходит: анимации показа держат transform: none своим fill-mode.
+  await page.evaluate((сдвиг) => {
+    const плашка = document.querySelector('.mobile-bottom-bar');
+    плашка.style.bottom = `${сдвиг}px`;
+    плашка.getAnimations().forEach((анимация) => анимация.cancel());
+  }, сдвиг);
+  await page.waitForTimeout(80);
+
+  const низ = await page.evaluate(() => Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().bottom));
+  expect(низ, 'симуляция не оторвала плашку от нижнего края').toBe(844 - сдвиг);
+
+  // Полосу меряем на ШИРИНУ ПЛАШКИ, а не на ширину экрана. Замерено на этом дереве: на
+  // desktop- и tablet-профиле плашка занимает 380px из 390 — `scrollbar-gutter: stable`
+  // отъедает десяток пикселей под полосу прокрутки, и fixed-плашка (left:0; right:0)
+  // стоит внутри content-box. Те самые 10px справа и давали «105 чужих пикселей»
+  // (21 строка × 5 отсчётов с шагом 2) — это желобок скроллбара, а не открытая плашкой
+  // полоса: на мобильном профиле, где Safari не рисует классический скроллбар, плашка
+  // wide 390px и чужих пикселей ноль. Инвариант другой: bleed обязан закрывать полосу на
+  // всю ширину самой плашки — ровно то, что ниже и проверяется.
+  const ширина = await page.evaluate(() => Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().width));
+  expect(ширина, 'плашка не занимает почти всю ширину вьюпорта — сравнивать полосу не с чем').toBeGreaterThan(300);
+  const полоса = await page.screenshot({ clip: { x: 0, y: низ + 1, width: ширина, height: 844 - низ - 2 } });
+  const { data, info } = await sharp(полоса).raw().toBuffer({ resolveWithObject: true });
+  const чужие = [];
+  for (let y = 0; y < info.height; y += 2) {
+    for (let x = 0; x < info.width; x += 2) {
+      const i = (y * info.width + x) * info.channels;
+      const пиксель = [data[i], data[i + 1], data[i + 2]];
+      // Живой скриншот отдаёт графит с поправкой цветового профиля, поэтому сверяем не строку,
+      // а расстояние до него: кремовый фон страницы (#FAF5EA) отличается на сотни единиц.
+      if (!пиксель.every((значение, к) => Math.abs(значение - графит[к]) <= 6)) чужие.push(пиксель);
+    }
+  }
+  expect(чужие.length, `под поднятой плашкой ${чужие.length} пикселей не закрыты её фоном; первые: ${JSON.stringify(чужие.slice(0, 4))}`).toBe(0);
+
+  // Bleed декоративный: он не имеет права перехватывать тапы в полосе под плашкой.
+  const подПлашкой = await page.evaluate((низ) => {
+    const середина = Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().width / 2);
+    const элемент = document.elementFromPoint(середина, низ + 20);
+    return { тег: элемент ? элемент.tagName.toLowerCase() : null, вПлашке: !!(элемент && элемент.closest('.mobile-bottom-bar')) };
+  }, низ);
+  expect(подПлашкой.вПлашке, `в полосе под плашкой тап перехватывает ${подПлашкой.тег}`).toBe(false);
+
+  // И фантомного скролла быть не должно: высота документа = низ футера + резерв под плашку,
+  // который уже стоит в padding-bottom body. Знак разницы не важен — важен ноль; abs снимаёт
+  // и -0, который Math.round отдаёт за доли пикселя и который toBe читает как другое число.
+  const разрыв = await page.evaluate(() => {
+    const футер = document.querySelector('.site-footer').getBoundingClientRect().bottom + window.scrollY;
+    return Math.abs(Math.round(document.documentElement.scrollHeight - футер - parseFloat(getComputedStyle(document.body).paddingBottom)));
+  });
+  expect(разрыв, 'bleed под плашкой раздувает высоту документа — появилась лишная прокрутка').toBe(0);
+});
+
 test('тап по карточке доводит покупателя до описания и расчёта цены', async ({ page }, info) => {
   // Раскрытие проверяется на телефонном профиле: тап существует только при тач-эмуляции,
   // а дефект жил именно там, где карточка не влезает в кадр.
