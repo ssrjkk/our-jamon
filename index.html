@@ -45,11 +45,13 @@
   --font-sans: 'Geologica', Arial, sans-serif;
   --container: 1320px;
   --header-h: 64px;
-  /* Высота нижней панели с корзиной: 44px кнопки + 10px сверху + 22px снизу + 1px рамки.
-     Постоянная, а не env(safe-area-inset-bottom): Safari пересчитывает тот inset, когда
-     сворачивает свою панель при прокрутке, и плашка начинала подпрыгивать прямо во время
-     листания. Равенство константы реальной высоте держат гейт в card-art и замер в e2e. */
-  --mobile-bar-h: 77px;
+  /* Зона, которую нижняя капсула занимает над нижним краем вьюпорта: 44px кнопки + 10px
+     сверху + 10px снизу + 14px отрыва от края. Постоянная, а не env(safe-area-inset-bottom):
+     Safari пересчитывает тот inset, когда сворачивает свою панель при прокрутке, и плашка
+     начинала подпрыгивать прямо во время листания. Отрыв здесь — величина из CSS капсулы,
+     а не системный отступ: он не меняется вместе с браузерным chrome. Равенство константы
+     реальной зоне держат гейт в card-art и замер в e2e. */
+  --mobile-bar-h: 78px;
   --stories-h: 123.5px;
   --radius: 10px;
   --scrim: rgba(36, 27, 23, 0.55);
@@ -355,19 +357,29 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 }
 
 /* НИЖНЯ МОБИЛЬНАЯ ПАНЕЛЬ */
-.mobile-bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 28; background-color: var(--hoof-graphite); color: var(--fat-white); padding: 10px 16px 22px; border-top: 1px solid var(--graphite-muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-/* Safari при сворачивании своей панели меняет высоту layout-вьюпорта, а плашка приклеена к
-   bottom:0 — в момент пересчёта она отходит от нижнего края экрана, и под ней остаётся полоса
-   кремового фона. Константой --mobile-bar-h это не лечится: она описывает высоту плашки, а не
-   то, куда её приклеил браузер. Поэтому фон плашки продолжается под ней за пределы экрана:
-   любой зазор, который образует Safari, закрыт тем же графитом. Системный inset и печать
-   страницы под панелью Safari для этого не нужны — оба запрещены гейтом, потому что Safari
-   пересчитывает inset прямо во время прокрутки. */
-.mobile-bottom-bar::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background-color: var(--hoof-graphite); pointer-events: none; }
+/* Компактная плавающая капсула вместо полосы на всю ширину. Отрыв 14px снизу и 16px по
+   бокам делает нижнюю зону экрана воздухом, а не швом: когда Safari при сворачивании своей
+   панели пересчитывает высоту layout-вьюпорта, под капсулой остаётся тот же фон страницы,
+   что и вокруг неё, — закрашивать этот зазор bleed-ом не нужно. При пустой корзине капсулы
+   на экране нет вовсе: она показывает сумму заказа, а не декоративную плашку. */
+.mobile-bottom-bar { position: fixed; left: 16px; right: 16px; bottom: 14px; z-index: 28; background-color: var(--hoof-graphite); color: var(--fat-white); padding: 10px 12px; border-radius: var(--radius); box-shadow: var(--lift-shadow); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mobile-bar-label { font-size: 0.75rem; color: var(--bone-line); }
 #mobile-bar-summary { font-weight: 600; font-size: 0.9375rem; }
 @media (min-width: 900px) { .mobile-bottom-bar { display: none; } }
-.mobile-bar-btn { min-height: 44px; padding: 0 18px; line-height: 1.2; background-color: var(--cured-ruby); color: var(--fat-white); font-weight: 500; font-size: 0.875rem; border-radius: var(--radius); }
+.mobile-bar-btn { min-height: 44px; padding: 0 18px; line-height: 1.2; background-color: var(--cured-ruby); color: var(--fat-white); font-weight: 500; font-size: 0.875rem; border-radius: var(--radius); white-space: nowrap; flex-shrink: 0; }
+/* Капсула обязана сохранять одну и ту же высоту на любом телефоне: под неё зарезервирована
+   постоянная зона внизу экрана, и перенос текста на вторую строку увеличивал бы бокс, а резерв
+   оставался бы прежним — капсула легла бы на контент. Поэтому текст не переносится, а при
+   нехватке места обрезается многоточием: сумму целиком видно в листе корзины. */
+.mobile-bar-info { min-width: 0; }
+.mobile-bar-label, #mobile-bar-summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mobile-bar-btn-narrow { display: none; }
+
+@media (max-width: 479px) { .mobile-bar-btn-wide { display: none; } .mobile-bar-btn-narrow { display: inline; } }
+/* 320 px — самая узкая реальная ширина витрины: при полной корзине строка суммы в неё не
+   влезает и обрезалась бы многоточием, а обрезанных денег показывать нельзя. На шаг мельче —
+   влезает целиком. Высота капсулы от кегля не зависит: её задаёт 44-пиксельная кнопка. */
+@media (max-width: 359px) { #mobile-bar-summary { font-size: 0.8125rem; } }
 
 /* КОРЗИНА */
 .cart-backdrop { position: fixed; inset: 0; z-index: 50; background-color: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 0.28s ease; }
@@ -1078,12 +1090,12 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 99; pointer-event
 </footer>
 
 <!-- НИЖНЯ МОБИЛЬНАЯ ПАНЕЛЬ -->
-<div class="mobile-bottom-bar" role="region" aria-label="Панель быстрого перехода в корзину">
-  <div>
+<div class="mobile-bottom-bar" role="region" aria-label="Панель быстрого перехода в корзину" hidden>
+  <div class="mobile-bar-info">
     <div class="mobile-bar-label">Ваш заказ</div>
     <div id="mobile-bar-summary" class="tabular">Пока пусто</div>
   </div>
-  <button type="button" id="mobile-cart-btn" class="mobile-bar-btn">Открыть корзину</button>
+  <button type="button" id="mobile-cart-btn" class="mobile-bar-btn" aria-label="Открыть корзину"><span class="mobile-bar-btn-wide">Открыть корзину</span><span class="mobile-bar-btn-narrow">Корзина</span></button>
 </div>
 
 <!-- ШТОРКА КОРЗИНЫ -->
@@ -1966,9 +1978,13 @@ function bounceOlivesInCard(productId) {
 
 // Полёт оливки/окорока по дуге Безье в иконку корзины + упругий счётчик
 function flyTokenToCart(startRect, tokenType) {
-  var cartBtn = window.innerWidth >= 900
+  var barBtn = document.getElementById('mobile-cart-btn');
+  // Капсулы на экране нет, пока корзина пуста, — а лететь надо туда, где корзина видна.
+  // У скрытой кнопки getBoundingClientRect нулевой, и без этой проверки оливка улетала бы
+  // в левый верхний угол экрана.
+  var cartBtn = (window.innerWidth >= 900 || !barBtn || barBtn.hidden)
     ? document.getElementById('header-cart-btn')
-    : document.getElementById('mobile-cart-btn');
+    : barBtn;
   var badge = document.getElementById('header-cart-count');
   if (prefersReducedMotion() || !window.gsap || !cartBtn) {
     if (badge && window.gsap && !prefersReducedMotion()) {
@@ -2122,6 +2138,12 @@ function cartItemsSum() {
 function updateCartUI() {
   var count = state.cart.reduce(function (sum, item) { return sum + item.quantity; }, 0);
   document.getElementById('header-cart-count').textContent = String(count);
+  // Капсула показывается только когда есть что показывать: при пустой корзине тёмной
+  // плашки на экране не остаётся. Атрибут hidden, а не класс — его видит и
+  // accessibility-дерево, и глобальный сброс [hidden] { display: none !important } выше,
+  // который перебивает display:flex этой самой капсулы.
+  var capsule = document.querySelector('.mobile-bottom-bar');
+  if (capsule) capsule.hidden = count === 0;
   var mobileSummary = document.getElementById('mobile-bar-summary');
   if (count === 0) {
     mobileSummary.textContent = 'Пока пусто';
@@ -2734,9 +2756,12 @@ function openCard(productId) {
   if (!slot) return;
   if (!state.openCards[productId]) { state.openCards[productId] = true; card.classList.add('is-open'); }
   var bar = document.querySelector('.mobile-bottom-bar');
-  // offsetHeight, а не offsetParent: у фиксированной плашки offsetParent всегда null,
-  // а на десктопе она display:none — там и высота нулевая, то есть резерв не нужен.
-  var reserve = (bar ? bar.offsetHeight : 0) + 12;
+  // offsetHeight, а не offsetParent: у фиксированной капсулы offsetParent всегда null, а на
+  // десктопе и при пустой корзине она скрыта — там высота нулевая, то есть резерв не нужен.
+  // Отрыв от нижнего края входит в порог: без него карточка, у которой расчёт стоит в
+  // полосе между верхним краем капсулы и экраном, считалась бы «видимой» и не докрутилась бы.
+  var capsuleHeight = bar ? bar.offsetHeight : 0;
+  var reserve = (capsuleHeight ? capsuleHeight + (parseFloat(getComputedStyle(bar).bottom) || 0) : 0) + 12;
   var box = slot.getBoundingClientRect();
   // Прокручиваем только когда расчёта правда не видно: прыжок на карточку, которая
   // уже целиком в кадре, читается как сбой, а не как отклик.

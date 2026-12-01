@@ -188,9 +188,15 @@ for (const surface of ['next', 'static']) {
         expect(size.width).toBeGreaterThanOrEqual(44);
       }
       if (surface === 'static') {
-        const bar = await page.locator('.mobile-bottom-bar').boundingBox();
         const button = await trigger.boundingBox();
-        expect(button.y + button.height).toBeLessThanOrEqual(bar.y);
+        const капсула = await page.locator('.mobile-bottom-bar').boundingBox();
+        // При пустой корзине капсулы на экране нет, и накрывать панель нечему — но нижнюю
+        // зону телефона панель всё равно не должна занимать.
+        if (капсула) {
+          expect(button.y + button.height, 'открытая панель ложится на капсулу корзины').toBeLessThanOrEqual(капсула.y);
+        } else {
+          expect(button.y + button.height, 'капсулы нет, а панель ушла в нижнюю зону экрана').toBeLessThanOrEqual(viewport.height - 14);
+        }
       }
       const mail = panel.getByRole('link', { name: /Электронная почта/ });
       await mail.evaluate(el => el.addEventListener('click', event => event.preventDefault(), { once: true }));
@@ -836,129 +842,263 @@ test('якорь отдела приземляется ниже липких п�
   }
 });
 
-test('плашка корзины не двигается, когда листают страницу', async ({ page }) => {
-  // iPhone Safari сворачивает свою нижнюю панель при прокрутке. Как только зазоры считались
-  // от env(safe-area-inset-bottom), плашка подпрыгивала на глазах именно в этот момент.
-  // Здесь меряем живой DOM: высота, внутренний отступ и привязка к нижнему краю не должны
-  // меняться от прокрутки, а константа обязана разворачиваться в реальные пиксели.
+test('капсула корзины скрыта, пока корзина пуста, и появляется с первой позицией', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'капсула существует только в телефонной вёрстке');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${staticURL}/index.html`);
+  const капсула = page.locator('.mobile-bottom-bar');
+  await expect(капсула, 'при пустой корзине на экране осталась тёмная плашка «Пока пусто»').toBeHidden();
+  // Стартовое состояние обязано быть скрытым в самой разметке: до первого updateCartUI
+  // плашка мигнула бы на первом кадре.
+  expect(await page.evaluate(() => document.querySelector('.mobile-bottom-bar').hasAttribute('hidden')),
+    'разметка стартует с видимой капсулой').toBe(true);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.mobile-bottom-bar')).display),
+    'скрытая капсула не display:none: глобальный сброс [hidden] потерялся и проиграл display:flex').toBe('none');
+
+  await page.locator('.add-btn:not([disabled])').first().tap();
+  await expect(капсула, 'первая позиция не показала капсулу').toBeVisible();
+  expect(await page.evaluate(() => ({
+    скрыта: document.querySelector('.mobile-bottom-bar').hidden,
+    счётчик: document.getElementById('header-cart-count').textContent.trim(),
+    сумма: document.getElementById('mobile-bar-summary').textContent.trim(),
+  })), 'капсула показалась без суммы или счётчик разошёлся').toMatchObject({ скрыта: false, счётчик: '1', сумма: /^1 поз\. ·/ });
+
+  // Обратно тоже через живой UI: удаление последней позиции обязано убрать капсулу с экрана.
+  await page.locator('#mobile-cart-btn').tap();
+  await expect(page.locator('#cart-sheet')).toBeVisible();
+  await page.locator('.cart-item-row .cart-remove-btn').first().click();
+  await expect(капсула, 'корзина пуста, а капсула висит на экране').toBeHidden();
+});
+
+test('капсула корзины не двигается, когда листают страницу', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'капсула существует только в телефонной вёрстке');
+  // iPhone Safari сворачивает свою нижнюю панель при прокрутке. Как только зазоры считались
+  // от env(safe-area-inset-bottom), плашка подпрыгивала на глазах именно в этот момент.
+  // Здесь меряем живой DOM: отрыв от краёв, высота и скругление не должны меняться от
+  // прокрутки, а константа обязана разворачиваться в реальную занимаемую зону.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${staticURL}/index.html`);
+  await page.locator('.add-btn:not([disabled])').first().tap();
+  await page.waitForSelector('.mobile-bottom-bar:not([hidden])');
   const геометрия = () => page.evaluate(() => {
     const bar = document.querySelector('.mobile-bottom-bar');
     const rect = bar.getBoundingClientRect();
+    const ст = getComputedStyle(bar);
     const кнопка = document.getElementById('mobile-cart-btn').getBoundingClientRect();
+    const корень = getComputedStyle(document.documentElement);
     return {
       высота: Math.round(rect.height),
-      отступСнизу: getComputedStyle(bar).paddingBottom,
-      доКрая: Math.round(window.innerHeight - rect.bottom),
+      отрыв: Math.round(window.innerHeight - rect.bottom),
+      // clientWidth, а не innerWidth: на профилях с классическим скроллбаром
+      // scrollbar-gutter отъедает пиксели, и правый отрыв мерился бы больше левого.
+      слева: Math.round(rect.left),
+      справа: Math.round(document.documentElement.clientWidth - rect.right),
+      отступСнизу: ст.paddingBottom,
+      скругление: ст.borderRadius,
+      скруглениеТокена: корень.getPropertyValue('--radius').trim(),
+      теньИзТокена: (корень.getPropertyValue('--lift-shadow').trim().match(/rgba?\([^)]*\)/) || [])[0],
+      тень: ст.boxShadow,
       доКнопки: Math.round(rect.bottom - кнопка.bottom),
-      константа: Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mobile-bar-h'))),
+      константа: Math.round(parseFloat(корень.getPropertyValue('--mobile-bar-h'))),
       доКонтакта: Math.round(rect.top - document.querySelector('.contact-trigger').getBoundingClientRect().bottom),
     };
   });
   const до = await геометрия();
-  expect(до.отступСнизу, 'плашка не резервирует место под домашний индикатор').toBe('22px');
-  expect(до.доКрая, 'плашка оторвана от нижнего края вьюпорта').toBe(0);
-  expect(до.доКнопки, 'кнопка утоплена в нижний край плашки').toBeGreaterThanOrEqual(20);
-  expect(до.высота, 'плашка перестала занимать то, что зарезервировано под неё').toBe(77);
-  expect(до.константа, 'константа --mobile-bar-h разошлась с реальной высотой плашки').toBe(до.высота);
-  expect(до.доКонтакта, 'зазор между плашкой и кнопкой «Написать нам» стал другой').toBe(15);
-  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom), 'документ не резервирует место под плашку').toBe('85px');
-  await page.evaluate(() => window.scrollTo({ top: Math.round(document.body.scrollHeight / 2), behavior: 'instant' }));
-  await page.waitForTimeout(250);
-  expect(await геометрия(), 'прокрутка меняет геометрию плашки').toEqual(до);
+  expect(до.отрыв, 'капсула приклеена к нижнему краю вьюпорта — отрыва от экрана нет').toBe(14);
+  expect(до.слева, 'капсула не отпущена от левого края').toBe(16);
+  expect(до.справа, 'капсула не отпущена от правого края').toBe(16);
+  expect(до.отступСнизу, 'у капсулы поехал внутренний отступ').toBe('10px');
+  expect(до.скругление, 'скругление капсулы не из шкалы токенов').toBe(до.скруглениеТокена);
+  expect(до.тень, 'у капсулы нет тени из var(--lift-shadow)').toContain(до.теньИзТокена);
+  expect(до.доКнопки, 'кнопка утоплена в нижний край капсулы').toBeGreaterThanOrEqual(10);
+  expect(до.высота + до.отрыв, 'зона, которую капсула занимает над нижним краем, разошлась с константой').toBe(до.константа);
+  expect(до.доКонтакта, 'зазор между капсулой и кнопкой «Написать нам» стал другой').toBe(15);
+  expect(await page.evaluate(() => getComputedStyle(document.body).paddingBottom),
+    'документ не резервирует место под капсулу').toBe(`${до.константа + 8}px`);
+  const цель = await page.evaluate(() => Math.round(document.body.scrollHeight / 2));
+  await page.evaluate((позиция) => window.scrollTo({ top: позиция, behavior: 'instant' }), цель);
+  // Ждём самого скролла, а не времени: «прокрутка меняет геометрию» обязана сниматься уже
+  // после сдвига, иначе тест проходил бы и на не совершившейся прокрутке.
+  await page.waitForFunction((позиция) => Math.round(window.scrollY) === позиция, цель);
+  expect(await геометрия(), 'прокрутка меняет геометрию капсулы').toEqual(до);
 });
 
-test('когда Safari отрывает плашку от нижнего края, под ней остаётся её же фон', async ({ page }) => {
-  // Safari при сворачивании своей панели пересчитывает высоту layout-вьюпорта, и плашка,
-  // приклеенная к bottom:0, на несколько кадров отходит от нижнего края экрана. Если под ней
-  // голый фон страницы — получается кремовая полоса прямо под графитом. Здесь артефакт
-  // воспроизводится синтетически: плашку поднимаем на высоту панели Safari и смотрим, каким
-  // цветом закрыта полоса под ней. Поведение собственной панели телефона по-прежнему
-  // проверяется только телефоном (RELEASE.md, ручной чек-лист).
-  const sharp = require('sharp');
-  const сдвиг = 44;
-  const графит = [36, 27, 23];
+test('капсула сохраняет одну высоту и целую сумму на любой телефонной ширине', async ({ page }, info) => {
+  test.skip(info.project.name !== 'mobile', 'капсула существует только в телефонной вёрстке');
+  // Резерв под капсулу — одна константа на все телефоны, поэтому высота капсулы обязана быть
+  // одинаковой и на 320 px, и на 430 px, и при максимально возможной клиентской корзине.
+  // Перенос строки или обрезка суммы здесь не косметика: перенос ломает резерв (капсула ляжет
+  // на контент), обрезка прячет старшую цифру чека. Наполнение — штатными кликами по витрине,
+  // иначе проверка висела бы на синтетике, которая не двигает связанные элементы.
+  const высоты = [];
+  for (const ширина of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width: ширина, height: ширина === 320 ? 568 : 800 });
+    await page.goto(`${staticURL}/index.html`);
+    await page.evaluate(() => {
+      for (const карточка of Array.from(document.querySelectorAll('.product-card[data-product-id]'))) {
+        const поле = карточка.querySelector('[data-action="custom-weight"]');
+        if (поле) {
+          поле.value = поле.max;
+          поле.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        const наборы = Array.from(карточка.querySelectorAll('[data-action="select-option"]'));
+        for (const набор of (наборы.length ? наборы : [null])) {
+          if (набор) набор.click();
+          const кнопка = карточка.querySelector('.add-btn');
+          if (!кнопка || кнопка.disabled) continue;
+          for (let i = 0; i < 20; i++) кнопка.click();
+        }
+      }
+    });
+    // Ждём состояния, а не времени: капсула появляется только когда корзина непуста, и строка
+    // суммы обязана пересчитаться. Оливка летит в body и в макет капсулы не попадает, поэтому
+    // двух кадров на отрисовку достаточно — прежные 1600 мс здесь были магией, а не условием.
+    await page.waitForFunction(() => {
+      const капсула = document.querySelector('.mobile-bottom-bar');
+      const строка = document.getElementById('mobile-bar-summary');
+      return !!капсула && !капсула.hidden && /поз\./.test(строка.textContent);
+    });
+    await page.evaluate(() => new Promise((готов) => requestAnimationFrame(() => requestAnimationFrame(готов))));
+    const замер = await page.evaluate(() => {
+      const капсула = document.querySelector('.mobile-bottom-bar');
+      const rect = капсула.getBoundingClientRect();
+      const строки = (эл) => {
+        const д = document.createRange();
+        д.selectNodeContents(эл);
+        // Range отдаёт по прямоугольнику на фрагмент, а не на строку: инлайн-спаны и
+        // многоточие эллипсиса ломают счёт, поэтому считаем настоящие строки по top.
+        return new Set(Array.from(д.getClientRects())
+          .filter((р) => р.width > 0 && р.height > 0).map((р) => Math.round(р.top))).size;
+      };
+      const сумма = document.getElementById('mobile-bar-summary');
+      const кнопка = document.getElementById('mobile-cart-btn');
+      return {
+        ширина: document.documentElement.clientWidth,
+        высота: Math.round(rect.height),
+        отрыв: Math.round(window.innerHeight - rect.bottom),
+        зонаТокена: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mobile-bar-h')),
+        скрыта: капсула.hidden,
+        строкМетка: строки(document.querySelector('.mobile-bar-label')),
+        строкСумма: строки(сумма),
+        строкКнопка: строки(кнопка),
+        обрезаноСуммы: Math.round(сумма.scrollWidth - сумма.clientWidth),
+        обрезаноКнопки: Math.round(кнопка.scrollWidth - кнопка.clientWidth),
+        выступКнопки: Math.round(кнопка.getBoundingClientRect().right - rect.right),
+        текст: сумма.textContent.trim(),
+        позиций: document.getElementById('header-cart-count').textContent.trim(),
+        // Потолок строки корзины виден по её же интерфейсу: кнопка «+» гаснет на клиентском
+        // лимите упаковок. Без этого проверки ниже могли бы молча мерять полупустую корзину,
+        // где сумма заведомо влезает, — и оставаться зелёными при сломанной узкой вёрстке.
+        рядов: document.querySelectorAll('.cart-item-row').length,
+        рядовНеНаПотолке: Array.from(document.querySelectorAll('.cart-item-row'))
+          .filter((ряд) => { const плюс = ряд.querySelector('[data-delta="1"]'); return !плюс || !плюс.disabled; }).length,
+      };
+    });
+    expect(замер.скрыта, `${ширина} px: корзина не наполнилась штатными кликами — замеры ниже ничего не проверяют`).toBe(false);
+    expect(замер.рядов, `${ширина} px: в корзине нет строк — наполнение не состоялось`).toBeGreaterThan(0);
+    expect(замер.рядовНеНаПотолке, `${ширина} px: ${замер.рядовНеНаПотолке} строк из ${замер.рядов} не добиты до клиентского потолка — переполнение проверялось не на максимальной корзине (${JSON.stringify(замер)})`).toBe(0);
+    expect(Number(замер.позиций), `${ширина} px: счётчик корзины не сошёлся с наполнением`).toBeGreaterThan(0);
+    expect(Number.isFinite(замер.зонаТокена) && замер.зонаТокена > 0,
+      `${ширина} px: со страницы не читается --mobile-bar-h (${замер.зонаТокена}) — проверять не на что`).toBe(true);
+    expect(замер.высота + замер.отрыв, `${ширина} px: зона под капсулу ${JSON.stringify(замер)} разошлась с константой ${замер.зонаТокена} из токена`).toBe(замер.зонаТокена);
+    expect(замер.строкСумма, `${ширина} px: сумма легла в ${замер.строкСумма} строки — резерв ${замер.зонаТокена} px её не удержит`).toBe(1);
+    expect(замер.строкМетка, `${ширина} px: метка перенеслась на ${замер.строкМетка} строки`).toBe(1);
+    expect(замер.строкКнопка, `${ширина} px: надпись кнопки перенеслась на ${замер.строкКнопка} строки`).toBe(1);
+    expect(замер.обрезаноСуммы, `${ширина} px: сумма «${замер.текст}» обрезана на ${замер.обрезаноСуммы} px`).toBe(0);
+    expect(замер.обрезаноКнопки, `${ширина} px: надпись кнопки обрезана на ${замер.обрезаноКнопки} px`).toBe(0);
+    expect(замер.выступКнопки, `${ширина} px: кнопка выступает за правый край капсулы на ${замер.выступКнопки} px`).toBeLessThanOrEqual(0);
+    высоты.push(замер.высота);
+  }
+  // Сама по себе каждая ширина проходит и с уехавшим на строку текстом, если резерв случайно
+  // совпал. Однаковая высота на всех четырёх — то, что держит константу на реальном парке.
+  expect(new Set(высоты).size, `высота капсулы разъехалась по ширинам: ${высоты.join(' / ')} px`).toBe(1);
+});
 
-  // Область правки — только телефонная вёрстка. На компьютерной ширине плашка скрыта, и
-  // ::after не генерирует бокс, поэтому bleed там не может ни закрасить, ни перехватить.
-  // Без этой проверки потеря правила @media (min-width: 900px) вылилась бы в графитовую
-  // полосу высотой в экран на десктопе, где дефекта никогда не было.
+test('под капсулой остаётся фон страницы, а не её продолжение', async ({ page }, info) => {
+  // Компактная капсула оторвана от краёв экрана, и нижняя зона телефона — это воздух
+  // страницы. Bleed-костыль здесь уже не лечение, а новый дефект: растянутый вниз ::after
+  // залил бы этот воздух графитом. Тест закрепляет обратное: под капсулой нет ни её цвета,
+  // ни перехвата тапа, ни лишной прокрутки, и на компьютере капсулы нет вовсе.
+  const sharp = require('sharp');
+  test.skip(info.project.name !== 'mobile', 'нижняя зона телефона меряется пикселями на телефонном профиле');
+
+  // Область правки — только телефонная вёрстка. На компьютерной ширине капсула скрыта, и
+  // без этого проверки потеря правила @media (min-width: 900px) вернула бы плавающую плашку
+  // туда, где её никогда не было.
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${staticURL}/index.html`);
+  // Корзину наполняем до замера: пустую капсулу прячет атрибут hidden, и на пустой корзине
+  // эта проверка проходила бы даже с полностью удалённым медиа-правилом.
+  await page.locator('.add-btn:not([disabled])').first().tap();
   const наКомпе = await page.evaluate(() => {
-    const плашка = document.querySelector('.mobile-bottom-bar');
-    const rect = плашка.getBoundingClientRect();
-    return { display: getComputedStyle(плашка).display, высота: Math.round(rect.height), ширина: Math.round(rect.width) };
+    const капсула = document.querySelector('.mobile-bottom-bar');
+    const rect = капсула.getBoundingClientRect();
+    return {
+      спрятанаАтрибутом: капсула.hidden,
+      display: getComputedStyle(капсула).display, высота: Math.round(rect.height), ширина: Math.round(rect.width),
+    };
   });
-  expect(наКомпе.display, `на 1440px плашка не скрыта: ${JSON.stringify(наКомпе)}`).toBe('none');
-  expect(наКомпе.высота, `на 1440px плашка занимает ${наКомпе.высота}px по высоте — bleed рисуется на компьютере`).toBe(0);
-  expect(наКомпе.ширина, `на 1440px плашка занимает ${наКомпе.ширина}px по ширине`).toBe(0);
+  expect(наКомпе.спрятанаАтрибутом, 'на 1440px корзина осталась пустой — проверка медиа-правила висит в воздухе').toBe(false);
+  expect(наКомпе.display, `на 1440px капсула не скрыта: ${JSON.stringify(наКомпе)}`).toBe('none');
+  expect(наКомпе.высота * наКомпе.ширина, `на 1440px капсула занимает бокс ${JSON.stringify(наКомпе)}`).toBe(0);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${staticURL}/index.html`);
-  await page.waitForSelector('.mobile-bottom-bar');
-  const низДо = await page.evaluate(() => Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().bottom));
-  expect(низДо, 'до симуляции плашка не приклеена к нижнему краю вьюпорта').toBe(844);
+  await page.locator('.add-btn:not([disabled])').first().tap();
+  await page.waitForSelector('.mobile-bottom-bar:not([hidden])');
 
-  // Состояние моделим по тому признаку, который меняет Safari: нижний край плашки на 44px
-  // выше нижнего края экрана. Отмена создавшейся транзиции обязательна: блок
-  // prefers-reduced-motion прижимает transition-duration, не задавая свойства, поэтому
-  // transition-property остаётся начальным all и любая инлайн-правка запускает транзицию —
-  // а она в каскаде выше инлайна, включая !important.
-  // В headless-прогоне её startTime не проставляется (замерено: pending,
-  // currentTime 0) и она держит прежнее дно; отменённая транзиция значение не применяет.
-  // Через transform подъём не выходит: анимации показа держат transform: none своим fill-mode.
-  await page.evaluate((сдвиг) => {
-    const плашка = document.querySelector('.mobile-bottom-bar');
-    плашка.style.bottom = `${сдвиг}px`;
-    плашка.getAnimations().forEach((анимация) => анимация.cancel());
-  }, сдвиг);
-  await page.waitForTimeout(80);
+  const псевдо = await page.evaluate(() => {
+    const ст = getComputedStyle(document.querySelector('.mobile-bottom-bar'), '::after');
+    return { content: ст.content, позиция: ст.position, фон: ст.backgroundColor };
+  });
+  expect(псевдо.content, `под капсулой появился ::after ${JSON.stringify(псевдо)} — bleed-костыль вернулся`).toBe('none');
 
-  const низ = await page.evaluate(() => Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().bottom));
-  expect(низ, 'симуляция не оторвала плашку от нижнего края').toBe(844 - сдвиг);
-
-  // Полосу меряем на ШИРИНУ ПЛАШКИ, а не на ширину экрана. Замерено на этом дереве: на
-  // desktop- и tablet-профиле плашка занимает 380px из 390 — `scrollbar-gutter: stable`
-  // отъедает десяток пикселей под полосу прокрутки, и fixed-плашка (left:0; right:0)
-  // стоит внутри content-box. Те самые 10px справа и давали «105 чужих пикселей»
-  // (21 строка × 5 отсчётов с шагом 2) — это желобок скроллбара, а не открытая плашкой
-  // полоса: на мобильном профиле, где Safari не рисует классический скроллбар, плашка
-  // wide 390px и чужих пикселей ноль. Инвариант другой: bleed обязан закрывать полосу на
-  // всю ширину самой плашки — ровно то, что ниже и проверяется.
-  const ширина = await page.evaluate(() => Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().width));
-  expect(ширина, 'плашка не занимает почти всю ширину вьюпорта — сравнивать полосу не с чем').toBeGreaterThan(300);
-  const полоса = await page.screenshot({ clip: { x: 0, y: низ + 1, width: ширина, height: 844 - низ - 2 } });
-  const { data, info } = await sharp(полоса).raw().toBuffer({ resolveWithObject: true });
-  const чужие = [];
-  for (let y = 0; y < info.height; y += 2) {
-    for (let x = 0; x < info.width; x += 2) {
-      const i = (y * info.width + x) * info.channels;
-      const пиксель = [data[i], data[i + 1], data[i + 2]];
-      // Живой скриншот отдаёт графит с поправкой цветового профиля, поэтому сверяем не строку,
-      // а расстояние до него: кремовый фон страницы (#FAF5EA) отличается на сотни единиц.
-      if (!пиксель.every((значение, к) => Math.abs(значение - графит[к]) <= 6)) чужие.push(пиксель);
+  const геометрия = await page.evaluate(() => {
+    const капсула = document.querySelector('.mobile-bottom-bar');
+    const rect = капсула.getBoundingClientRect();
+    return {
+      низ: Math.round(rect.bottom), левый: Math.round(rect.left), ширина: Math.round(rect.width),
+      фон: getComputedStyle(капсула).backgroundColor.match(/\d+/g).map(Number),
+    };
+  });
+  // Полоса между нижним краем капсулы и краем экрана. Сверять её цвет с фоном капсулы
+  // напрямую нельзя: текст страницы нарисован тем же графитом, и его пиксели неотличимы от
+  // bleed-а. Поэтому замер дифференциальный — одна и та же полоса с капсулой и без неё.
+  // Bleed существует только вместе с капсулой и залил бы полосу целиком; контент под
+  // капсулой остаётся контентом, когда капсулу скрыть.
+  const считатьПолосу = async () => {
+    const снимок = await page.screenshot({ clip: { x: геометрия.левый, y: геометрия.низ + 1, width: геометрия.ширина, height: 12 } });
+    const { data, info: пиксели } = await sharp(снимок).raw().toBuffer({ resolveWithObject: true });
+    let какФон = 0, всего = 0;
+    for (let y = 0; y < пиксели.height; y += 1) {
+      for (let x = 0; x < пиксели.width; x += 2) {
+        const i = (y * пиксели.width + x) * пиксели.channels;
+        всего += 1;
+        if (геометрия.фон.every((значение, к) => Math.abs(data[i + к] - значение) <= 8)) какФон += 1;
+      }
     }
-  }
-  expect(чужие.length, `под поднятой плашкой ${чужие.length} пикселей не закрыты её фоном; первые: ${JSON.stringify(чужие.slice(0, 4))}`).toBe(0);
+    return { какФон, всего };
+  };
+  const сКапсулой = await считатьПолосу();
+  await page.evaluate(() => { document.querySelector('.mobile-bottom-bar').hidden = true; });
+  const безКапсулы = await считатьПолосу();
+  await page.evaluate(() => { document.querySelector('.mobile-bottom-bar').hidden = false; });
+  expect(сКапсулой.какФон, `капсула красит полосу под собой: ${сКапсулой.какФон} пикселей её цвета из ${сКапсулой.всего}, а без капсулы ${безКапсулы.какФон} — вернулся bleed`).toBeLessThanOrEqual(безКапсулы.какФон);
 
-  // Bleed декоративный: он не имеет права перехватывать тапы в полосе под плашкой.
-  const подПлашкой = await page.evaluate((низ) => {
-    const середина = Math.round(document.querySelector('.mobile-bottom-bar').getBoundingClientRect().width / 2);
-    const элемент = document.elementFromPoint(середина, низ + 20);
-    return { тег: элемент ? элемент.tagName.toLowerCase() : null, вПлашке: !!(элемент && элемент.closest('.mobile-bottom-bar')) };
-  }, низ);
-  expect(подПлашкой.вПлашке, `в полосе под плашкой тап перехватывает ${подПлашкой.тег}`).toBe(false);
+  // Под капсулой по-прежнему ничего не перехватывает тап.
+  const подКапсулой = await page.evaluate((низ) => {
+    const rect = document.querySelector('.mobile-bottom-bar').getBoundingClientRect();
+    const элемент = document.elementFromPoint(Math.round(rect.left + rect.width / 2), низ + 8);
+    return { тег: элемент ? элемент.tagName.toLowerCase() : null, вКапсуле: !!(элемент && элемент.closest('.mobile-bottom-bar')) };
+  }, геометрия.низ);
+  expect(подКапсулой.вКапсуле, `в полосе под капсулой тап перехватывает ${подКапсулой.тег}`).toBe(false);
 
-  // И фантомного скролла быть не должно: высота документа = низ футера + резерв под плашку,
-  // который уже стоит в padding-bottom body. Знак разницы не важен — важен ноль; abs снимаёт
-  // и -0, который Math.round отдаёт за доли пикселя и который toBe читает как другое число.
+  // И лишной прокрутки капсула не добавляет: высота документа = низ футера + резерв под неё.
   const разрыв = await page.evaluate(() => {
     const футер = document.querySelector('.site-footer').getBoundingClientRect().bottom + window.scrollY;
     return Math.abs(Math.round(document.documentElement.scrollHeight - футер - parseFloat(getComputedStyle(document.body).paddingBottom)));
   });
-  expect(разрыв, 'bleed под плашкой раздувает высоту документа — появилась лишная прокрутка').toBe(0);
+  expect(разрыв, 'капсула раздувает высоту документа — появилась лишная прокрутка').toBe(0);
 });
 
 test('тап по карточке доводит покупателя до описания и расчёта цены', async ({ page }, info) => {
@@ -986,13 +1126,16 @@ test('тап по карточке доводит покупателя до оп
     const слот = карта.querySelector('.selector-dynamic-slot');
     const описание = карта.querySelector('.card-desc');
     const рамка = слот.getBoundingClientRect();
-    const плашка = document.querySelector('.mobile-bottom-bar');
+    const капсула = document.querySelector('.mobile-bottom-bar');
+    // Та же формула резерва, что в openCard: скрытая при пустой корзине капсула не мешает,
+    // а видимая мешает вместе со своим отрывом от нижнего края экрана.
+    const мешает = капсула.hidden ? 0 : капсула.offsetHeight + Math.round(parseFloat(getComputedStyle(капсула).bottom));
     const ссылка = карта.querySelector('.card-open');
     const цели = (ссылка.getAttribute('aria-controls') || '').split(' ').filter(Boolean);
     return {
       видна: getComputedStyle(карта).opacity === '1',
       раскрыта: карта.classList.contains('is-open'),
-      расчётВКадре: рамка.top >= 0 && рамка.bottom <= window.innerHeight - плашка.offsetHeight,
+      расчётВКадре: рамка.top >= 0 && рамка.bottom <= window.innerHeight - мешает,
       обрезано: описание ? описание.scrollHeight > описание.clientHeight + 1 : null,
       фокусВРасчёте: слот === document.activeElement || слот.contains(document.activeElement),
       корзина: document.getElementById('header-cart-count').textContent.trim(),
@@ -1050,6 +1193,19 @@ test('тап по карточке доводит покупателя до оп
   await page.waitForTimeout(500);
   expect(await кадр(второйКусок.id), 'клик по «Добавить в корзину» ещё и раскрыл карточку')
     .toMatchObject({ раскрыта: false, корзина: '1' });
+
+  // 7. Тот же тап по карточке, но с непустой корзиной — когда капсула уже на экране. Шаги
+  // 1–2 идут при пустой корзине, где капсула скрыта и резерв ей не нужен, поэтому путь
+  // «расчёт поднимается над капсулой» оставался непроверенным в живом DOM.
+  const третийКусок = catalog.products.filter((product) => product.kind === 'piece')[2];
+  expect(третийКусок, 'в прайсе меньше трёх кусковых позиций — проверке нечего раскрывать').toBeTruthy();
+  await page.locator(`[data-dept="dept-${третийКусок.category}"]`).click();
+  await навести(третийКусок.id);
+  expect(await кадр(третийКусок.id), 'расчёт и так над капсулой: проверка станет холостой')
+    .toMatchObject({ корзина: '1', расчётВКадре: false });
+  await page.locator(`.product-card[data-product-id="${третийКусок.id}"] .card-media`).tap();
+  await expect.poll(() => кадр(третийКусок.id), { message: 'тап при непустой корзине не поднял расчёт над капсулой' })
+    .toMatchObject({ раскрыта: true, расчётВКадре: true, корзина: '1' });
 
   expect(ошибки, 'раскрытие карточки ломает скрипт витрины').toEqual([]);
   const дубли = await page.evaluate(() => {
