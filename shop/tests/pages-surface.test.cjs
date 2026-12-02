@@ -32,7 +32,7 @@ const gitFiles = (prefix) => execFileSync('git', ['-c', 'core.quotePath=false', 
 
 test('артефакт Pages состоит только из витрины', () => {
   assert.ok(published.size >= 150, `в артефакте ${published.size} файлов — сборка не состоялась`);
-  const allowed = /^(?:index\.html|404\.html|robots\.txt|(?:brand|img)\/.+)$/;
+  const allowed = /^(?:index\.html|404\.html|robots\.txt|(?:brand|img)\/.+|site-v2\/(?:index\.html|styles\.css|app\.js|data\.js|assets\/.+))$/;
   const extra = [...published].filter((file) => !allowed.test(file));
   assert.deepEqual(extra, [], `в публичный артефакт попали лишние пути: ${extra.slice(0, 8).join(', ')}`);
 });
@@ -54,6 +54,64 @@ test('ни один ассет из git не теряется при сборк�
     const dropped = tracked.filter((file) => !published.has(file));
     assert.deepEqual(dropped, [], `не скопировано в артефакт: ${dropped.slice(0, 8).join(', ')}`);
   }
+});
+
+// site-v2 живёт рядом со старой витриной, поэтому его границы проверяются отдельно:
+// в /site-v2/ не должно быть ни сборочных скриптов, ни тестов, ни служебных файлов.
+test('site-v2 публикуется только рабочим набором', () => {
+  const allowedFiles = new Set(['site-v2/index.html', 'site-v2/styles.css', 'site-v2/app.js', 'site-v2/data.js']);
+  const siteFiles = [...published].filter((file) => file.startsWith('site-v2/'));
+  assert.ok(siteFiles.length >= 300, `в артефакте ${siteFiles.length} файлов site-v2 — ассеты не скопировались`);
+  for (const required of allowedFiles) assert.ok(published.has(required), `${required} не попал в артефакт`);
+
+  const extra = siteFiles.filter((file) => !allowedFiles.has(file) && !/^site-v2\/assets\/.+/.test(file));
+  assert.deepEqual(extra, [], `в /site-v2/ попали лишние пути: ${extra.slice(0, 8).join(', ')}`);
+
+  const junk = siteFiles.filter(
+    (file) => /(?:^|\/)(?:\.audit|scripts|test-results|node_modules)\//.test(file) || /\.(?:map|md|zip|ts|tsx|json|yml|yaml)$/i.test(file),
+  );
+  assert.deepEqual(junk, [], `в /site-v2/ остались скрипты или служебные файлы: ${junk.slice(0, 8).join(', ')}`);
+  assert.ok(!siteFiles.some((file) => file.endsWith('app.min.js')), 'в артефакт попал отдельный минифицированный бандл');
+  assert.match(read('site-v2/index.html'), /<script type="module" src="app\.js"><\/script>/, 'site-v2 грузит не app.js');
+});
+
+test('все файлы site-v2/assets доходят до артефакта', () => {
+  const assetsRoot = path.join(repo, 'site-v2', 'assets');
+  assert.ok(fs.existsSync(assetsRoot), 'нет site-v2/assets — проверять нечего');
+  const files = [];
+  for (const entry of fs.readdirSync(assetsRoot, { withFileTypes: true, recursive: true })) {
+    if (entry.isFile()) files.push(path.join(entry.parentPath || assetsRoot, entry.name).slice(repo.length + 1));
+  }
+  assert.ok(files.length >= 300, `в site-v2/assets ${files.length} файлов — гейт потерял опору`);
+  const dropped = files.filter((file) => !published.has(file));
+  assert.deepEqual(dropped, [], `не скопировано в артефакт: ${dropped.slice(0, 8).join(', ')}`);
+});
+
+test('site-v2 не ссылается на корень сайта', () => {
+  const rootRefs = [];
+  for (const rel of ['index.html', 'styles.css', 'app.js', 'data.js']) {
+    const text = read(`site-v2/${rel}`);
+    for (const m of text.matchAll(/(?:src|href)="(\/(?!\/)[^"]*)"/g)) rootRefs.push(`${rel} → ${m[1]}`);
+    for (const m of text.matchAll(/url\((['"]?)(\/(?!\/)[^)'"]+)\1\)/g)) rootRefs.push(`${rel} → ${m[2]}`);
+  }
+  assert.deepEqual(rootRefs, [], `под /site-v2/ эти ссылки уйдут в корень и дадут 404: ${rootRefs.slice(0, 8).join(', ')}`);
+});
+
+test('site-v2 в артефакте побайтово равен репозиторию', () => {
+  for (const rel of ['index.html', 'styles.css', 'app.js', 'data.js']) {
+    assert.equal(digest(path.join(out, 'site-v2', rel)), digest(path.join(repo, 'site-v2', rel)), `site-v2/${rel}: в артефакт попало не то, что в репозитории`);
+  }
+});
+
+test('манифест site-v2 называет только свои ассеты', () => {
+  assert.ok(manifest.siteV2, 'в манифесте нет блока siteV2');
+  assert.deepEqual(manifest.siteV2.files, ['index.html', 'styles.css', 'app.js', 'data.js', 'assets/']);
+  assert.ok(Array.isArray(manifest.siteV2.refs) && manifest.siteV2.refs.length >= 150,
+    `site-v2 назвал ${manifest.siteV2.refs ? manifest.siteV2.refs.length : 0} ассетов — проверка ничего не подтверждает`);
+  const broken = manifest.siteV2.refs.filter((ref) => !published.has(ref));
+  assert.deepEqual(broken, [], `под /site-v2/ эти ссылки ведут в пустоту: ${broken.slice(0, 8).join(', ')}`);
+  const foreign = manifest.siteV2.refs.filter((ref) => !/^site-v2\/(?:assets\/.+|index\.html|styles\.css|app\.js|data\.js)$/.test(ref));
+  assert.deepEqual(foreign, [], `site-v2 ссылается за свои пределы: ${foreign.slice(0, 8).join(', ')}`);
 });
 
 test('опубликованные страницы побайтово равны файлам из репозитория', () => {
@@ -90,6 +148,8 @@ test('каждый названный демо-ассет лежит в арте
     `свип назвал ${manifest.refs ? manifest.refs.length : 0} ассетов — проверка ничего не подтверждает`);
   const broken = manifest.refs.filter((ref) => !published.has(ref));
   assert.deepEqual(broken, [], `на демо эти ссылки ведут в пустоту: ${broken.slice(0, 8).join(', ')}`);
-  const foreign = manifest.refs.filter((ref) => !/^(?:brand|img)\//.test(ref));
+  const foreign = manifest.refs.filter(
+    (ref) => !/^(?:brand|img)\//.test(ref) && !/^site-v2\/(?:assets\/.+|index\.html|styles\.css|app\.js|data\.js)$/.test(ref),
+  );
   assert.deepEqual(foreign, [], `демо ссылается на ассеты вне витрины: ${foreign.slice(0, 8).join(', ')}`);
 });

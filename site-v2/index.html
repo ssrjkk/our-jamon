@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Наш Хамон — хамон и сыры с Сытного рынка</title>
+  <meta name="description" content="Хамон 6–36 месяцев, сыры, оливки и закуски с Сытного рынка. Режем от 50 г и вакуумируем. Самовывоз на Сытнинской, 4П или доставка.">
+  <meta name="theme-color" content="#0B0A09">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Наш Хамон — хамон и сыры с Сытного рынка">
+  <meta property="og:description" content="Хамон 6–36 месяцев, сыры, оливки и закуски. Режем от 50 г и вакуумируем.">
+  <meta property="og:image" content="assets/brand/hero-slicing-1314.webp">
+  <link rel="icon" type="image/svg+xml" href="assets/brand/logo-stacked.svg">
+  <link rel="preload" href="assets/fonts/geologica-var-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/brand/hero-slicing-1314.webp" as="image" imagesrcset="assets/brand/hero-slicing-700.webp 700w, assets/brand/hero-slicing-1314.webp 1314w" imagesizes="100vw">
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+
+  <header class="head" data-head>
+    <div class="head-inner">
+      <a class="brand" href="#/" aria-label="Наш Хамон — на главную">
+        <span class="brand-mark" aria-hidden="true"></span>
+      </a>
+      <nav class="head-nav" aria-label="Разделы">
+        <a href="#scenarios" data-nav="scenarios">Сценарии</a>
+        <a href="#/catalog" data-nav="catalog">Каталог</a>
+        <a href="#shop" data-nav="shop">Лавка</a>
+      </nav>
+      <div class="head-actions">
+        <button class="cart-btn" type="button" data-open-cart aria-label="Корзина, 0 позиций" aria-haspopup="dialog" aria-controls="mini-cart" aria-expanded="false">
+          <svg class="cart-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7h16l-1.4 12.2a1.6 1.6 0 0 1-1.6 1.4H7a1.6 1.6 0 0 1-1.6-1.4L4 7Z"/>
+            <path d="M8.5 7V5.8a3.5 3.5 0 0 1 7 0V7"/>
+          </svg>
+          <span class="cart-btn-text">Корзина</span>
+          <span class="cart-count" data-count>0</span>
+        </button>
+        <button class="menu-btn" type="button" data-menu-btn aria-expanded="false" aria-controls="mobile-nav" aria-label="Открыть меню">
+          <span class="menu-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-nav" id="mobile-nav" data-mobile-nav aria-label="Мобильное меню" hidden>
+    <a href="#scenarios">Сценарии</a>
+    <a href="#/catalog" data-nav="catalog">Каталог</a>
+    <a href="#shop">Лавка</a>
+    <button type="button" data-open-cart>Корзина <span class="cart-count" data-count>0</span></button>
+  </nav>
+
+  <main id="main" tabindex="-1">
+    <section class="view" data-view="home">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-media" aria-hidden="true">
+          <picture>
+            <source media="(max-width: 719px)" srcset="assets/brand/hero-slicing-700.webp">
+            <img src="assets/brand/hero-slicing-1314.webp" srcset="assets/brand/hero-slicing-700.webp 700w, assets/brand/hero-slicing-1314.webp 1314w" sizes="100vw" alt="" width="1314" height="1230" fetchpriority="high" decoding="async">
+          </picture>
+        </div>
+        <div class="hero-inner">
+          <p class="kicker">Санкт-Петербург · Сытный рынок</p>
+          <h1 id="hero-title" class="hero-title">
+            <span class="hero-big">Хамон.</span>
+            <span class="hero-small">И всё, что к нему.</span>
+          </h1>
+          <p class="hero-sub">Режем от 50 г, упаковываем в вакуум. Цену считаем по весу — как в лавке.</p>
+          <div class="hero-actions">
+            <a class="btn btn-solid" href="#scenarios">Выбрать сценарий</a>
+            <a class="btn btn-ghost" href="#/catalog">Смотреть каталог</a>
+          </div>
+        </div>
+        <ul class="hero-facts" data-hero-facts aria-label="Коротко о лавке">
+          <li><b>6–36</b> мес выдержки</li>
+          <li><b>183</b> с ценой</li>
+          <li><b>27</b> по запросу</li>
+          <li><b>12</b> групп</li>
+        </ul>
+      </section>
+
+      <section class="section scenarios" id="scenarios" aria-labelledby="scenarios-title">
+        <div class="section-head" data-reveal>
+          <p class="kicker">Три повода</p>
+          <h2 id="scenarios-title">Под какой случай?</h2>
+          <p class="lede">Для себя, к столу и в подарок. Можно взять набор целиком или разобрать его по позициям.</p>
+        </div>
+        <div class="scenario-track" data-scenarios></div>
+      </section>
+
+      <section class="section featured" aria-labelledby="featured-title">
+        <div class="section-head section-head--split" data-reveal>
+          <div>
+            <p class="kicker">Витрина</p>
+            <h2 id="featured-title">С чего начать</h2>
+          </div>
+          <a class="link-arrow" href="#/catalog">Вся лавка <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="lede lede--tight" data-reveal>Восемь позиций, с которых удобно начать.</p>
+        <div class="grid grid--featured" data-featured></div>
+      </section>
+
+      <section class="section bento-section" aria-labelledby="bento-title">
+        <div class="section-head" data-reveal>
+          <p class="kicker">Коротко</p>
+          <h2 id="bento-title">Лавка в деталях</h2>
+          <p class="lede">Цифры — прямо из каталога. Без округлений в нашу пользу.</p>
+        </div>
+        <div class="bento" data-bento></div>
+      </section>
+
+      <section class="shop" id="shop" aria-labelledby="shop-title">
+        <div class="shop-media" data-reveal>
+          <img src="assets/brand/shop-interior-800.webp" alt="Витрина лавки «Наш Хамон»: красная стена с неоновым знаком хамона и стеклянная витрина с нарезкой" width="800" height="1422" loading="lazy" decoding="async" fetchpriority="low">
+        </div>
+        <div class="shop-copy" data-reveal>
+          <p class="kicker">Лавка</p>
+          <h2 id="shop-title">Сытнинская, 4П</h2>
+          <p class="lede">Фуд-аллея рынка «Сытный». Режем и вакуумируем при вас. Забрать можно в лавке, отправить — СДЭК, Яндексом или Drivee.</p>
+          <dl class="shop-facts">
+            <div><dt>Когда</dt><dd>Вт–Вс, 10:30–20:30</dd></div>
+            <div><dt>Телефон</dt><dd><a href="tel:+79068960099">+7 (906) 896-00-99</a></dd></div>
+            <div><dt>Telegram</dt><dd><a href="https://t.me/mvn_ge" target="_blank" rel="noopener">@mvn_ge</a></dd></div>
+            <div><dt>Самовывоз</dt><dd>Сытнинская пл., 4 лит. А (4П)</dd></div>
+          </dl>
+        </div>
+      </section>
+    </section>
+
+    <section class="view" data-view="catalog" id="catalog" hidden aria-labelledby="catalog-title">
+      <div class="page-head">
+        <p class="kicker">Лавка</p>
+        <h1 id="catalog-title">Каталог</h1>
+        <p class="lede" data-catalog-lede>Цены как в лавке.</p>
+      </div>
+
+      <div class="catalog-bar">
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>
+          </svg>
+          <span class="sr-only">Поиск по каталогу</span>
+          <input type="search" placeholder="Хамон, сыр, оливки…" autocomplete="off" data-search>
+        </label>
+        <div class="chips" role="group" aria-label="Категории" data-chips></div>
+      </div>
+
+      <div class="catalog-wrap">
+        <div class="kit" data-kit hidden>
+          <div class="kit-copy">
+            <p class="kicker">Сценарий</p>
+            <h3 data-kit-title></h3>
+            <p data-kit-blurb></p>
+          </div>
+          <div class="kit-side">
+            <p class="kit-total" data-kit-total></p>
+            <div class="kit-actions">
+              <button class="btn btn-solid btn-sm" type="button" data-kit-add>Добавить набор</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-kit-clear>Сбросить</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="status" role="status" data-catalog-status></p>
+        <div class="groups" data-groups></div>
+        <div class="empty" data-catalog-empty hidden>
+          <p>Пусто. Попробуйте другое слово или сбросьте фильтр.</p>
+          <button class="btn btn-ghost btn-sm" type="button" data-reset-filters>Сбросить фильтр</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" data-view="product" id="product" hidden aria-labelledby="product-title">
+      <div class="product-wrap" data-product></div>
+    </section>
+
+    <section class="view" data-view="checkout" id="checkout" hidden aria-labelledby="checkout-title">
+      <div class="page-head page-head--checkout">
+        <p class="kicker">Оформление</p>
+        <h1 id="checkout-title">Последний шаг</h1>
+        <p class="lede">Без регистрации и онлайн-оплаты. Соберём заказ в Telegram: подтвердим вес, время и способ получения.</p>
+      </div>
+
+      <div class="checkout-empty" data-checkout-empty hidden>
+        <p>В корзине пусто.</p>
+        <div class="checkout-empty-actions">
+          <a class="btn btn-solid" href="#/catalog">В каталог</a>
+          <a class="btn btn-ghost" href="#scenarios">К сценариям</a>
+        </div>
+      </div>
+
+      <form class="checkout-grid" data-order-form novalidate hidden>
+        <div class="checkout-main">
+          <section class="checkout-block" aria-labelledby="order-lines-title">
+            <div class="checkout-block-head">
+              <h2 id="order-lines-title">Заказ</h2>
+              <a class="link-arrow" href="#/catalog">Добавить ещё</a>
+            </div>
+            <div class="checkout-lines" data-checkout-lines></div>
+          </section>
+
+          <section class="checkout-block" aria-labelledby="order-contact-title">
+            <h2 id="order-contact-title">Получатель</h2>
+            <div class="fields">
+              <div class="field">
+                <label for="order-name">Имя</label>
+                <input id="order-name" name="name" type="text" autocomplete="name" placeholder="Как к вам обращаться" aria-describedby="err-name">
+                <p class="field-error" id="err-name" data-error-for="name"></p>
+              </div>
+              <div class="field">
+                <label for="order-phone">Телефон</label>
+                <input id="order-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 000-00-00" aria-describedby="err-phone">
+                <p class="field-error" id="err-phone" data-error-for="phone"></p>
+              </div>
+            </div>
+
+            <fieldset class="method">
+              <legend>Как получить</legend>
+              <label class="method-card">
+                <input type="radio" name="method" value="pickup" checked>
+                <span class="method-body">
+                  <strong>Самовывоз</strong>
+                  <span>Сытнинская пл., 4П · вт–вс 10:30–20:30</span>
+                </span>
+              </label>
+              <label class="method-card">
+                <input type="radio" name="method" value="delivery">
+                <span class="method-body">
+                  <strong>Доставка</strong>
+                  <span>СДЭК, Яндекс или Drivee · подберём и посчитаем</span>
+                </span>
+              </label>
+            </fieldset>
+
+            <div class="field field--address" data-address-field hidden>
+              <label for="order-address">Адрес</label>
+              <input id="order-address" name="address" type="text" autocomplete="street-address" placeholder="Улица, дом, квартира" aria-describedby="err-address">
+              <p class="field-error" id="err-address" data-error-for="address"></p>
+            </div>
+
+            <div class="field">
+              <label for="order-comment">Комментарий <span class="optional">необязательно</span></label>
+              <textarea id="order-comment" name="comment" rows="3" placeholder="Нарезка, время, пожелания"></textarea>
+            </div>
+          </section>
+
+          <section class="checkout-block" aria-labelledby="order-payment-title">
+            <h2 id="order-payment-title">Оплата</h2>
+            <fieldset class="method method--payment">
+              <legend class="sr-only">Способ оплаты</legend>
+              <label class="method-card">
+                <input type="radio" name="payment" value="on-delivery" checked>
+                <span class="method-body">
+                  <strong>При получении</strong>
+                  <span>Наличными или переводом в лавке</span>
+                </span>
+              </label>
+              <label class="method-card">
+                <input type="radio" name="payment" value="by-agreement">
+                <span class="method-body">
+                  <strong>По согласованию</strong>
+                  <span>Обсудим в Telegram — без онлайн-оплаты</span>
+                </span>
+              </label>
+            </fieldset>
+
+            <div class="consent">
+              <input id="order-consent" name="consent" type="checkbox" aria-describedby="err-consent">
+              <label for="order-consent">Согласен на обработку имени, телефона и адреса для заказа. <a href="#/privacy">Политика конфиденциальности</a>.</label>
+            </div>
+            <p class="field-error" id="err-consent" data-error-for="consent"></p>
+          </section>
+        </div>
+
+        <aside class="checkout-aside">
+          <div class="summary">
+            <h2>Итого</h2>
+            <dl class="summary-rows">
+              <div><dt data-summary-count>0 позиций</dt><dd data-checkout-total>0&nbsp;₽</dd></div>
+              <div><dt>Получение</dt><dd data-summary-method>Самовывоз</dd></div>
+              <div><dt>Оплата</dt><dd data-summary-payment>при получении</dd></div>
+            </dl>
+            <p class="summary-note summary-note--weight" data-approx-note hidden>По весу и сумме напишем в Telegram.</p>
+            <p class="summary-note">Заказ попадёт в лавку, когда вы нажмёте Send в Telegram.</p>
+            <button class="btn btn-solid summary-submit" type="submit">Отправить заказ в Telegram</button>
+            <button class="btn btn-ghost summary-copy" type="button" data-copy-order>Скопировать заказ</button>
+            <a class="summary-phone" href="tel:+79068960099">Или позвонить: +7 (906) 896-00-99</a>
+            <p class="checkout-status" role="status" aria-live="polite" data-checkout-status></p>
+            <a class="tg-fallback" data-tg-fallback href="https://t.me/mvn_ge" target="_blank" rel="noopener" hidden>Открыть Telegram вручную</a>
+            <p class="summary-note">Номер заказа присвоим в лавке после подтверждения.</p>
+          </div>
+        </aside>
+      </form>
+    </section>
+
+    <section class="view" data-view="privacy" id="privacy" hidden aria-labelledby="privacy-title">
+      <div class="page-head page-head--legal">
+        <p class="kicker">Документы</p>
+        <h1 id="privacy-title">Конфиденциальность</h1>
+        <p class="lede">Коротко: имя, телефон и адрес — только для заказа. Черновик, перед публикацией сверим с юристом.</p>
+      </div>
+      <div class="legal">
+        <h2>Какие данные</h2>
+        <p>Имя, телефон и адрес доставки. Только чтобы собрать заказ и передать его вам.</p>
+        <h2>Что с ними</h2>
+        <p>Не используем для рассылок без согласия. Не передаём третьим лицам, кроме службы доставки, если вы выбрали доставку.</p>
+        <h2>Сколько храним</h2>
+        <p>Столько, сколько нужно для заказа и отчётности. Дальше — удаляем по запросу.</p>
+        <h2>Удаление и вопросы</h2>
+        <p>Напишите на <a href="mailto:619896@mail.ru">619896@mail.ru</a> или в Telegram <a href="https://t.me/mvn_ge" target="_blank" rel="noopener">@mvn_ge</a> — удалим данные.</p>
+        <h2>Кто отвечает</h2>
+        <p>ИП Маринов Виталий, ИНН 450164999507, ОГРНИП 316861700112850.</p>
+        <p><a class="link-arrow" href="#/checkout">Вернуться к оформлению <span aria-hidden="true">→</span></a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-top">
+      <div class="foot-brand">
+        <span class="brand-mark brand-mark-foot" aria-hidden="true"></span>
+        <p>Хамон, сыры и оливки с Сытного рынка. Нарезаем и вакуумируем.</p>
+        <div class="foot-social">
+          <a href="https://t.me/mvn_ge" target="_blank" rel="noopener">Telegram @mvn_ge</a>
+        </div>
+      </div>
+
+      <nav class="foot-col" aria-label="Разделы сайта">
+        <h2>Разделы</h2>
+        <a href="#scenarios">Сценарии</a>
+        <a href="#/catalog">Каталог</a>
+        <a href="#/checkout">Оформление</a>
+        <a href="#shop">Лавка</a>
+        <a href="#/privacy">Конфиденциальность</a>
+      </nav>
+
+      <div class="foot-col">
+        <h2>Лавка</h2>
+        <p>Санкт-Петербург,<br>Сытнинская пл., 4 лит. А (4П)<br>рынок «Сытный», фуд-аллея</p>
+        <p>Вт–Вс, 10:30–20:30</p>
+        <p><a href="tel:+79068960099">+7 (906) 896-00-99</a><br><a href="mailto:619896@mail.ru">619896@mail.ru</a></p>
+      </div>
+
+      <div class="foot-col foot-legal">
+        <h2>Реквизиты</h2>
+        <p>ИП Маринов Виталий<br>ИНН 450164999507<br>ОГРНИП 316861700112850<br>от 26.06.2016</p>
+        <p>Юр. адрес: 628433, ХМАО — Югра,<br>Сургутский р-н, п. Белый Яр,<br>ул. Некрасова, 1А, кв. 130</p>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <p>© 2026 «Наш Хамон»</p>
+      <p>Сделано с уважением к окороку.</p>
+    </div>
+  </footer>
+
+  <div class="mini" id="mini-cart" data-mini role="dialog" aria-label="Корзина" hidden>
+    <div class="mini-head">
+      <p class="mini-title">В корзине</p>
+      <button class="mini-close" type="button" data-mini-close aria-label="Закрыть корзину">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="mini-lines" data-mini-lines></div>
+    <div class="mini-foot">
+      <p class="mini-total"><span>Итого</span><strong data-mini-total>0&nbsp;₽</strong></p>
+      <a class="btn btn-solid btn-sm" href="#/checkout" data-mini-checkout>Оформить</a>
+      <button class="mini-all" type="button" data-mini-open>Вся корзина</button>
+    </div>
+  </div>
+
+  <dialog class="quick" data-quick-dialog aria-labelledby="quick-title">
+    <div class="quick-head">
+      <div>
+        <p class="kicker" data-quick-kicker></p>
+        <h2 id="quick-title" data-quick-title tabindex="-1"></h2>
+      </div>
+      <button class="icon-btn" type="button" data-quick-close aria-label="Закрыть быстрый просмотр">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="quick-body" data-quick-body></div>
+  </dialog>
+
+  <dialog class="cart" data-cart aria-labelledby="cart-title">
+    <div class="cart-head">
+      <h2 id="cart-title">Корзина</h2>
+      <button class="icon-btn" type="button" data-close aria-label="Закрыть корзину">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="cart-body" data-cart-body></div>
+    <div class="cart-foot" data-cart-foot>
+      <p class="cart-note" data-cart-note hidden>По весу и сумме напишем в Telegram.</p>
+      <p class="cart-total"><span>Итого</span><strong data-total>0&nbsp;₽</strong></p>
+      <a class="btn btn-solid" data-go-checkout href="#/checkout">Оформить заказ</a>
+      <a class="cart-tg" data-checkout-tg href="https://t.me/mvn_ge" target="_blank" rel="noopener">Или написать в Telegram</a>
+    </div>
+  </dialog>
+
+  <div class="toast" data-toast role="status" aria-live="polite"></div>
+
+  <noscript>
+    <p class="noscript">Каталог и корзина требуют JavaScript. Позвоните нам: <a href="tel:+79068960099">+7 (906) 896-00-99</a>.</p>
+  </noscript>
+</body>
+</html>

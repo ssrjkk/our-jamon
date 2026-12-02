@@ -21,6 +21,12 @@ const OWNER = 'our-jamon-pages-artifact';
 // Страницы, которые отдаются как есть, и корни ассетов, на которые они ссылаются.
 const PAGES = ['index.html', '404.html', 'robots.txt'];
 const ASSET_DIRS = ['brand', 'img'];
+// Новая витрина публикуется рядом со старой, по адресу /site-v2/. В артефакт идёт
+// только рабочий набор: разметка, стили, исходник приложения, данные и ассеты.
+// Скрипты сборки, тесты и служебные файлы остаются в репозитории и на Pages не попадают.
+const SITE_V2 = 'site-v2';
+const SITE_V2_FILES = ['index.html', 'styles.css', 'app.js', 'data.js'];
+const SITE_V2_ASSETS = 'assets';
 
 const ABSOLUTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
 const ASSET_FILE = /\.(?:webp|avif|jpe?g|png|svg|gif|ico|woff2?|css|js|webm|mp4)$/i;
@@ -92,6 +98,17 @@ for (const dir of ASSET_DIRS) {
   }
 }
 
+for (const rel of SITE_V2_FILES) add(path.join(SITE_V2, rel));
+const v2Assets = path.join(repo, SITE_V2, SITE_V2_ASSETS);
+if (!fs.existsSync(v2Assets)) {
+  console.error(`нет ${SITE_V2}/${SITE_V2_ASSETS} — витрина /site-v2/ осталась бы без картинок и шрифтов`);
+  process.exit(1);
+}
+for (const entry of fs.readdirSync(v2Assets, { withFileTypes: true, recursive: true })) {
+  if (!entry.isFile()) continue;
+  add(path.join(entry.parentPath || v2Assets, entry.name).slice(repo.length + 1));
+}
+
 const published = new Set(files.map((f) => f.path));
 // Список ссылок кладётся в манифест: гейт проверяет замыкание по нему, и свип живёт
 // в одном месте. Дублировать разбор разметки во втором файле — значит получать две
@@ -105,6 +122,32 @@ for (const page of PAGES.filter((name) => name.endsWith('.html'))) {
     if (!published.has(ref)) missing.push(`${page} → ${ref}`);
   }
 }
+
+// Замыкание ссылок внутри site-v2 считается от его собственного корня: под /site-v2/
+// каждый путь обязан вести в /site-v2/assets/..., а не в корень сайта. Абсолютные
+// ссылки от корня ловим отдельно — нормализация их «починит» молча.
+const siteV2Refs = new Set();
+const rootRelative = [];
+for (const rel of SITE_V2_FILES) {
+  const text = fs.readFileSync(path.join(out, SITE_V2, rel), 'utf8');
+  for (const m of text.matchAll(/(?:src|href)="(\/(?!\/)[^"]*)"/g)) rootRelative.push(`${rel} → ${m[1]}`);
+  for (const m of text.matchAll(/url\((['"]?)(\/(?!\/)[^)'"]+)\1\)/g)) rootRelative.push(`${rel} → ${m[2]}`);
+  for (const ref of ссылки(text)) {
+    if (ref.startsWith('../')) {
+      rootRelative.push(`${rel} → ${ref}`);
+      continue;
+    }
+    const full = `${SITE_V2}/${ref}`;
+    siteV2Refs.add(full);
+    allRefs.add(full);
+    if (!published.has(full)) missing.push(`${SITE_V2}/${rel} → ${ref}`);
+  }
+}
+if (rootRelative.length) {
+  console.error(`site-v2 ссылается от корня сайта — под /site-v2/ это 404:\n  ${rootRelative.slice(0, 12).join('\n  ')}`);
+  console.error('Переведи ссылки на относительные (assets/...), чтобы подкаталог работал.');
+  process.exit(1);
+}
 if (missing.length) {
   console.error(`в артефакт не попал ${missing.length} ассет(а), на демо это битая ссылка:\n  ${missing.slice(0, 12).join('\n  ')}`);
   console.error('Добавь корень в ASSET_DIRS или положи файл в brand/ либо img/.');
@@ -117,7 +160,13 @@ fs.writeFileSync(path.join(out, MANIFEST), JSON.stringify({
   version: 1,
   files,
   refs: [...allRefs].sort(),
+  siteV2: {
+    root: SITE_V2,
+    files: [...SITE_V2_FILES, `${SITE_V2_ASSETS}/`],
+    refs: [...siteV2Refs].sort(),
+  },
   total: files.length,
   bytes,
 }, null, 2));
-console.log(`артефакт Pages: ${files.length} файлов, ${allRefs.size} названных ассетов, ${(bytes / 1024).toFixed(0)} КБ в ${path.relative(repo, out)}`);
+const v2Count = files.filter((f) => f.path.startsWith(`${SITE_V2}/`)).length;
+console.log(`артефакт Pages: ${files.length} файлов (site-v2: ${v2Count}), ${allRefs.size} названных ассетов, ${(bytes / 1024).toFixed(0)} КБ в ${path.relative(repo, out)}`);
