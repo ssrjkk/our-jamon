@@ -90,7 +90,7 @@ test('gates выгружает репозиторий раньше, чем пр�
   assert.ok(начало >= 0 && конец > начало, 'в CI нет изолируемой задачи gates — гейт потерял опору');
   const задача = ci.slice(начало, конец);
   assert.match(задача, /working-directory: shop/, 'gates больше не собирается из подкаталога — проверку порядка шагов пора пересматривать');
-  const выгрузка = задача.indexOf('actions/checkout@v4');
+  const выгрузка = задача.search(/actions\/checkout@v\d+/);
   const guard = задача.indexOf('name: Require green CodeQL');
   assert.ok(выгрузка >= 0, 'в gates нет выгрузки репозитория');
   assert.ok(guard >= 0, 'в gates нет шага проверки результата CodeQL');

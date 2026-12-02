@@ -30,11 +30,11 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
         with:
           languages: actions
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
         with:
           category: /language:actions
 
@@ -47,11 +47,11 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: github/codeql-action/init@v3
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
         with:
           languages: javascript-typescript
-      - uses: github/codeql-action/analyze@v3
+      - uses: github/codeql-action/analyze@v4
         with:
           category: /language:javascript-typescript
 
@@ -67,7 +67,7 @@ jobs:
     steps:
       # Checkout первым: у задачи рабочий каталог shop, и guard до выгрузки падал бы
       # «No such file or directory», не доходя до проверки результата CodeQL.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Require green CodeQL
         env:
           ACTIONS_RESULT: ${{ needs.analyze-actions.result }}
@@ -76,7 +76,7 @@ jobs:
           set -euo pipefail
           [[ "$ACTIONS_RESULT" == 'success' ]] || { echo "CodeQL actions is not green: $ACTIONS_RESULT" >&2; exit 1; }
           [[ "$JAVASCRIPT_RESULT" == 'success' ]] || { echo "CodeQL JavaScript is not green: $JAVASCRIPT_RESULT" >&2; exit 1; }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -93,8 +93,8 @@ jobs:
       run:
         working-directory: shop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -114,8 +114,8 @@ jobs:
       run:
         working-directory: shop
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
           cache: npm
@@ -132,7 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build --build-arg SHOP_URL=http://127.0.0.1:3000 -t nash-hamon ./shop
       - name: контейнер отвечает на /api/health
         run: |
