@@ -56,7 +56,7 @@ test('T-Bank base URL: production by default, sandbox only by explicit flag', ()
     process.env.TBANK_SANDBOX = '1';
     process.env.TBANK_BASE_URL = 'https://rest-api-test.tinkoff.ru/v2';
     assert.equal(tbank.tbankApiBase(), 'https://rest-api-test.tinkoff.ru/v2',
-      'demo-режим не должен разрешать sandbox-контур');
+      'demo-режим должен явно разрешать sandbox-контур');
   } finally {
     s.cleanup();
   }

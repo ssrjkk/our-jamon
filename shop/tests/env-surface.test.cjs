@@ -22,6 +22,11 @@ const источники = new Map(файлы.filter(fs.existsSync).map((f) => [
 // Ключи, которые выставляет рантайм или Dockerfile, а не заказчик.
 const рантайм = new Set(['NODE_ENV', 'NEXT_TELEMETRY_DISABLED', 'HOSTNAME', 'PORT', 'VERCEL', 'VERCEL_URL']);
 
+// Инфраструктурные ключи Caddy/provisioning. Next.js их не читает, но shop/.env.example
+// остаётся единственным полным списком окружения магазина: deploy/docker-compose.yml
+// передаёт их Caddy, а provision-vps.sh записывает в /opt/nash-hamon/.env.
+const инфраструктурные = new Set(['DOMAIN', 'CADDY_EMAIL']);
+
 const прямые = (текст) => [
   ...[...текст.matchAll(/process\.env\.([A-Z0-9_]{3,})/g)].map((m) => m[1]),
   ...[...текст.matchAll(/process\.env\[\s*['"]([A-Z0-9_]{3,})['"]\s*\]/g)].map((m) => m[1]),
@@ -58,7 +63,7 @@ test('каждый настраиваемый ключ прод-кода ест�
 });
 
 test('каждый ключ .env.example действительно читает прод-код', () => {
-  const пусто = обещают.filter((ключ) => !читают.has(ключ));
+  const пусто = обещают.filter((ключ) => !читают.has(ключ) && !инфраструктурные.has(ключ));
   assert.deepEqual(пусто, [], 'список обещает переменную, которую никто не читает: ' + пусто.join(', '));
 });
 
