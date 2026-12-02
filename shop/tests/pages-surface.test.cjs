@@ -37,8 +37,15 @@ test('артефакт Pages состоит только из витрины', (
   assert.deepEqual(extra, [], `в публичный артефакт попали лишние пути: ${extra.slice(0, 8).join(', ')}`);
 });
 
-test('исходник движка и архивы бренда не публикуются, хотя лежат в git', () => {
-  const hidden = ['brand.zip', '_brand.zip', 'RELEASE.md', 'README.md', '.gitignore', 'shop/lib/orders.ts', 'shop/app/api/orders/route.ts'];
+test('архивы бренда не публикуются и больше не лежат в git', () => {
+  for (const file of ['brand.zip', '_brand.zip']) {
+    assert.equal(gitFiles(file).length, 0, `${file} снова попал в git — архив вернулся в историю`);
+    assert.ok(!published.has(file), `${file} отдаётся на адресе витрины`);
+  }
+});
+
+test('исходник движка не публикуется, хотя лежит в git', () => {
+  const hidden = ['RELEASE.md', 'README.md', '.gitignore', 'shop/lib/orders.ts', 'shop/app/api/orders/route.ts'];
   for (const file of hidden) {
     assert.ok(gitFiles(file).length === 1, `${file} должен быть отслеживаемым — иначе проверка ничего не доказывает`);
     assert.ok(!published.has(file), `${file} отдается на адресе витрины`);

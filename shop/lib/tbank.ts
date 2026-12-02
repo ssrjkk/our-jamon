@@ -5,10 +5,57 @@ import { PRODUCTS } from './products';
 import { logServerError } from './server-log';
 import { CartItemResolved, PaymentMethod } from './types';
 
-const TBANK_API_BASE = 'https://securepay.tinkoff.ru/v2';
-const TBANK_INIT_URL = `${TBANK_API_BASE}/Init`;
-const TBANK_CLOSING_RECEIPT_URL = 'https://securepay.tinkoff.ru/cashbox/SendClosingReceipt';
+const TBANK_PRODUCTION_BASE = 'https://securepay.tinkoff.ru/v2';
+const TBANK_SANDBOX_BASE = 'https://rest-api-test.tinkoff.ru/v2';
+const TBANK_PRODUCTION_HOST = 'securepay.tinkoff.ru';
+const TBANK_SANDBOX_HOST = 'rest-api-test.tinkoff.ru';
 const VALID_VAT_CODES = new Set(['none', 'vat0', 'vat5', 'vat7', 'vat10', 'vat20', 'vat22']);
+
+/**
+ * Адрес API Т-Банка. По умолчанию боевой; sandbox включается только TBANK_SANDBOX=1.
+ * Боевой режим не должен молча ходить в тестовый контур, а тестовый — в боевой:
+ * обе стороны проверяются по host, а sandbox в SHOP_MODE=live требует отдельного
+ * TBANK_ALLOW_SANDBOX_IN_PROD=1 для staging-стенда.
+ */
+export function tbankApiBase(): string {
+  const sandbox = process.env.TBANK_SANDBOX === '1';
+  const live = !isDemoMode();
+  if (sandbox && live && process.env.TBANK_ALLOW_SANDBOX_IN_PROD !== '1') {
+    throw new Error('TBANK_SANDBOX=1 is forbidden when SHOP_MODE=live; set TBANK_ALLOW_SANDBOX_IN_PROD=1 only for a staging stand');
+  }
+  const configured = process.env.TBANK_BASE_URL?.trim();
+  const raw = configured || (sandbox ? TBANK_SANDBOX_BASE : TBANK_PRODUCTION_BASE);
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('TBANK_BASE_URL must be an absolute HTTPS URL');
+  }
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw new Error('TBANK_BASE_URL must be an absolute HTTPS URL without credentials');
+  }
+  const host = url.hostname.toLowerCase();
+  if (sandbox && host !== TBANK_SANDBOX_HOST) {
+    throw new Error('TBANK_SANDBOX=1 requires the T-Bank sandbox host');
+  }
+  if (!sandbox && host === TBANK_SANDBOX_HOST) {
+    throw new Error('TBANK_BASE_URL points to the T-Bank sandbox but TBANK_SANDBOX is not 1');
+  }
+  return raw.replace(/\/+$/, '');
+}
+
+function tbankClosingReceiptUrl(base: string): string {
+  return `${new URL(base).origin}/cashbox/SendClosingReceipt`;
+}
+
+function tbankBaseOrError(): { base: string } | { error: 'payment_not_configured' } {
+  try {
+    return { base: tbankApiBase() };
+  } catch (error) {
+    logServerError('tbank-config', error);
+    return { error: 'payment_not_configured' };
+  }
+}
 
 export interface PaymentResult {
   ok: boolean;
@@ -140,10 +187,12 @@ export async function fetchTbankSbpQr(paymentId: string): Promise<{ ok: boolean;
   const terminalKey = process.env.TBANK_TERMINAL_KEY;
   const password = process.env.TBANK_PASSWORD;
   if (!terminalKey || !password) return { ok: false, error: 'payment_not_configured' };
+  const base = tbankBaseOrError();
+  if ('error' in base) return { ok: false, error: base.error };
   const callQr = async (dataType: 'PAYLOAD' | 'IMAGE') => {
     const payload: Record<string, unknown> = { TerminalKey: terminalKey, PaymentId: paymentId, DataType: dataType };
     payload.Token = tbankToken(payload, password);
-    const response = await fetch(`${TBANK_API_BASE}/GetQr`, {
+    const response = await fetch(`${base.base}/GetQr`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -190,6 +239,8 @@ export async function createTbankPayment(options: {
   const taxation = process.env.TBANK_TAXATION;
   const tax = process.env.TBANK_VAT;
   if (!terminalKey || !password || !taxation || !tax || !VALID_VAT_CODES.has(tax) || !process.env.SHOP_URL || !/^https:\/\//.test(process.env.SHOP_URL)) return { ok: false, error: 'payment_not_configured' };
+  const base = tbankBaseOrError();
+  if ('error' in base) return { ok: false, error: base.error };
   const phone = receiptPhoneOf(options.customerPhone);
   const payload: Record<string, unknown> = {
     TerminalKey: terminalKey,
@@ -210,7 +261,7 @@ export async function createTbankPayment(options: {
   };
   payload.Token = tbankToken(payload, password);
   try {
-    const response = await fetch(TBANK_INIT_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(10000) });
+    const response = await fetch(`${base.base}/Init`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(10000) });
     const data: unknown = await response.json();
     // PaymentId выписан банком ещё до того, как мы успели проверить ответ: если платформа
     // вернула ошибку или URL оказался непригоден, платёж всё равно мог существовать.
@@ -238,13 +289,15 @@ export async function cancelTbankPayment(options: { paymentId: string; amountRub
   const terminalKey = process.env.TBANK_TERMINAL_KEY;
   const password = process.env.TBANK_PASSWORD;
   if (!terminalKey || !password) return { ok: false, error: 'payment_not_configured' };
+  const base = tbankBaseOrError();
+  if ('error' in base) return { ok: false, error: base.error };
   const payload: Record<string, unknown> = { TerminalKey: terminalKey, PaymentId: options.paymentId };
   if (options.amountRub !== undefined && Number.isSafeInteger(options.amountRub) && options.amountRub > 0) {
     payload.Amount = options.amountRub * 100;
   }
   payload.Token = tbankToken(payload, password);
   try {
-    const response = await fetch(`${TBANK_API_BASE}/Cancel`, {
+    const response = await fetch(`${base.base}/Cancel`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -266,10 +319,12 @@ export async function fetchTbankPaymentState(paymentId: string): Promise<{ ok: b
   const terminalKey = process.env.TBANK_TERMINAL_KEY;
   const password = process.env.TBANK_PASSWORD;
   if (!terminalKey || !password) return { ok: false, error: 'payment_not_configured' };
+  const base = tbankBaseOrError();
+  if ('error' in base) return { ok: false, error: base.error };
   const payload: Record<string, unknown> = { TerminalKey: terminalKey, PaymentId: paymentId };
   payload.Token = tbankToken(payload, password);
   try {
-    const response = await fetch(`${TBANK_API_BASE}/GetState`, {
+    const response = await fetch(`${base.base}/GetState`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -302,6 +357,8 @@ export async function sendTbankClosingReceipt(options: {
   if (!terminalKey || !password || !taxation || !tax || !VALID_VAT_CODES.has(tax)) {
     return { ok: false, error: 'payment_not_configured' };
   }
+  const base = tbankBaseOrError();
+  if ('error' in base) return { ok: false, error: base.error };
   let receiptItems: Record<string, unknown>[];
   try {
     receiptItems = buildReceiptItems(options.items, options.amountRub, tax, 'full_payment', options.markCodes);
@@ -322,7 +379,7 @@ export async function sendTbankClosingReceipt(options: {
   };
   payload.Token = tbankToken(payload, password);
   try {
-    const response = await fetch(TBANK_CLOSING_RECEIPT_URL, {
+    const response = await fetch(tbankClosingReceiptUrl(base.base), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(options.requestId ? { 'Idempotency-Key': options.requestId } : {}) },
       body: JSON.stringify(payload),

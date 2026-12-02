@@ -9,6 +9,12 @@ hamon shop 1c.pdf
 test-results/
 _check2.js
 /demo-dist/
+/demo-dist*
+/deliverables-pages/
+/deliverables-wow/
+*.log
+/_brand.zip
+/brand.zip
 /deploy/.env
 /deploy/backup.env
 /deploy/monitor.env

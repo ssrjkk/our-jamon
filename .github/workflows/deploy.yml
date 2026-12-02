@@ -113,6 +113,8 @@ jobs:
             if [[ -z "${!key:-}" ]]; then echo "required app env is empty: ${key}" >&2; exit 1; fi
           done
           if [[ "${SHOP_MODE:-live}" == 'demo' ]]; then echo 'production deploy cannot use SHOP_MODE=demo' >&2; exit 1; fi
+          if [[ "${TBANK_SANDBOX:-0}" != '0' ]]; then echo 'TBANK_SANDBOX=1 is forbidden in production' >&2; exit 1; fi
+          if [[ "${TBANK_BASE_URL:-}" == *'rest-api-test.tinkoff.ru'* ]]; then echo 'TBANK_BASE_URL must not point to the T-Bank sandbox in production' >&2; exit 1; fi
           if [[ "${#ADMIN_PASSWORD}" -lt 16 ]]; then echo 'ADMIN_PASSWORD must contain at least 16 characters' >&2; exit 1; fi
           if [[ "${TRUST_PROXY_HEADERS:-}" != '1' ]]; then echo 'TRUST_PROXY_HEADERS=1 is required behind Caddy' >&2; exit 1; fi
           if [[ "${SHOP_URL%/}" != "${PRODUCTION_URL%/}" ]]; then echo 'SHOP_URL must match PRODUCTION_URL' >&2; exit 1; fi
