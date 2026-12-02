@@ -42,9 +42,11 @@ branch is protected by a ruleset and requires all four checks.
 ## Published Pages artifact
 
 `pages.yml` publishes only the storefront files produced by
-`build-pages-artifact.mjs`. The `pages-surface` gate rejects source files, archives
-and SQLite databases on the public address and verifies that every referenced asset
-exists.
+`build-pages-artifact.mjs`: the original demo at the site root and the new static
+storefront next to it at `/site-v2/` (`index.html`, `styles.css`, `app.js`,
+`data.js`, `assets/`). The `pages-surface` gate rejects source files, build
+scripts, archives and SQLite databases on the public address and verifies that
+every referenced asset exists.
 
 The demo remains `noindex` until prices are confirmed. Opening it to search engines
 requires an explicit gate change in the same commit.
