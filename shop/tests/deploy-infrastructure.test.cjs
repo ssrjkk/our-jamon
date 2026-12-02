@@ -245,36 +245,36 @@ test('provision пишет DOMAIN/CADDY_EMAIL в .env идемпотентно, 
   assert.match(provision, /set_env_value "\$ROOT\/\.env" DOMAIN "\$DOMAIN"/);
   assert.match(provision, /set_env_value "\$ROOT\/\.env" CADDY_EMAIL "\$CADDY_EMAIL"/);
 
-  const writer = path.join(deploy, 'env-file.sh');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'env-file-'));
-  const run = (file, domain, email) => {
+  fs.copyFileSync(path.join(deploy, 'env-file.sh'), path.join(tmp, 'env-file.sh'));
+  const run = (name, domain, email) => {
     execFileSync('bash', [
       '-c',
-      'source "$1"; set_env_value "$2" DOMAIN "$3"; set_env_value "$2" CADDY_EMAIL "$4"',
-      '_', writer, file, domain, email,
-    ], { stdio: 'pipe' });
+      'source ./env-file.sh; set_env_value "$1" DOMAIN "$2"; set_env_value "$1" CADDY_EMAIL "$3"',
+      '_', name, domain, email,
+    ], { cwd: tmp, stdio: 'pipe' });
   };
   try {
-    const fresh = path.join(tmp, 'fresh.env');
+    const fresh = 'fresh.env';
     run(fresh, 'shop.example.ru', 'ops@example.ru');
-    assert.match(fs.readFileSync(fresh, 'utf8'), /^DOMAIN=shop\.example\.ru$/m);
-    assert.match(fs.readFileSync(fresh, 'utf8'), /^CADDY_EMAIL=ops@example\.ru$/m);
-    assert.equal(fs.statSync(fresh).mode & 0o777, 0o600);
+    assert.match(fs.readFileSync(path.join(tmp, fresh), 'utf8'), /^DOMAIN=shop\.example\.ru$/m);
+    assert.match(fs.readFileSync(path.join(tmp, fresh), 'utf8'), /^CADDY_EMAIL=ops@example\.ru$/m);
+    assert.equal(fs.statSync(path.join(tmp, fresh)).mode & 0o777, 0o600);
 
-    const existing = path.join(tmp, 'existing.env');
-    fs.writeFileSync(existing, 'SHOP_MODE=live\nDOMAIN=\nCADDY_EMAIL=admin@example.ru\n');
+    const existing = 'existing.env';
+    fs.writeFileSync(path.join(tmp, existing), 'SHOP_MODE=live\nDOMAIN=\nCADDY_EMAIL=admin@example.ru\n');
     run(existing, 'shop.example.ru', 'ops@example.ru');
-    assert.match(fs.readFileSync(existing, 'utf8'), /^DOMAIN=shop\.example\.ru$/m,
+    assert.match(fs.readFileSync(path.join(tmp, existing), 'utf8'), /^DOMAIN=shop\.example\.ru$/m,
       'пустой DOMAIN из шаблона не заполнился');
-    assert.match(fs.readFileSync(existing, 'utf8'), /^CADDY_EMAIL=ops@example\.ru$/m,
+    assert.match(fs.readFileSync(path.join(tmp, existing), 'utf8'), /^CADDY_EMAIL=ops@example\.ru$/m,
       'placeholder CADDY_EMAIL не заменился');
 
-    const real = path.join(tmp, 'real.env');
-    fs.writeFileSync(real, 'DOMAIN=shop.real.ru\nCADDY_EMAIL=owner@real.ru\n');
+    const real = 'real.env';
+    fs.writeFileSync(path.join(tmp, real), 'DOMAIN=shop.real.ru\nCADDY_EMAIL=owner@real.ru\n');
     run(real, 'other.example.ru', 'other@example.ru');
-    assert.match(fs.readFileSync(real, 'utf8'), /^DOMAIN=shop\.real\.ru$/m,
+    assert.match(fs.readFileSync(path.join(tmp, real), 'utf8'), /^DOMAIN=shop\.real\.ru$/m,
       'provision затёр уже заполненный DOMAIN');
-    assert.match(fs.readFileSync(real, 'utf8'), /^CADDY_EMAIL=owner@real\.ru$/m,
+    assert.match(fs.readFileSync(path.join(tmp, real), 'utf8'), /^CADDY_EMAIL=owner@real\.ru$/m,
       'provision затёр уже заполненный CADDY_EMAIL');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
