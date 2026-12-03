@@ -19,6 +19,16 @@ const staticHtml = fs.readFileSync(path.join(root, '..', 'index.html'), 'utf8');
 const staticPages = fs.readdirSync(path.join(root, '..')).filter((f) => f.endsWith('.html'))
   .map((f) => fs.readFileSync(path.join(root, '..', f), 'utf8')).join('\n');
 
+// site-v2/data.js — третий потребитель того же прайса. Он собирается отдельным
+// скриптом, поэтому без гейта названия, цена и выбранная фасовка могут разойтись
+// с Next и корневой витриной незаметно.
+const siteV2 = (() => {
+  const context = { window: {} };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(root, '..', 'site-v2', 'data.js'), 'utf8'), context, { timeout: 5000 });
+  return context.window.SITE_DATA;
+})();
+
 function staticArray(name) {
   const start = staticHtml.indexOf(`var ${name} =`);
   assert.ok(start >= 0, `в index.html больше нет массива ${name} — гейт потерял опору`);
@@ -244,4 +254,102 @@ test('лента грузит знак со слота, а не полный к�
   }
   assert.deepEqual(расходится, [], 'знак ленты не выведен из кадра кольца');
   assert.deepEqual(нетФайла, [], `файла знака нет в сборке: ${нетФайла.join(', ')}`);
+});
+
+// Те же четыре исправления, что в site-v2/scripts/build-data.mjs: это часть
+// контракта данных, а не побочный эффект генератора.
+const siteTitle = (title) => String(title)
+  .replace(/вяленн/gi, 'вялен')
+  .replace(/нестерелизованн/gi, 'нестерилизованн')
+  .replace(/думя/gi, 'двумя')
+  .replace(/Азейрб/gi, 'Азерб');
+
+const siteProduct = (entry) => {
+  const pack = (entry.packs ?? [])[0] ?? null;
+  const perKg = Number(entry.pricePerKg) || 0;
+  if (pack && pack.price > 0) {
+    return {
+      title: siteTitle(entry.title),
+      cat: entry.category,
+      price: pack.price,
+      label: pack.label || 'за шт.',
+      grams: pack.weightG || null,
+      kind: 'pack',
+      perKg: perKg || null,
+    };
+  }
+  if (perKg > 0) {
+    return { title: siteTitle(entry.title), cat: entry.category, price: null, label: 'от 50 г', grams: null, kind: 'weight', perKg };
+  }
+  return { title: siteTitle(entry.title), cat: entry.category, price: null, label: 'по запросу', grams: null, kind: 'quote', perKg: null };
+};
+
+test('site-v2/data.js совпадает с прайсом: 183 товара, 27 превью, 3 набора, 12 групп', () => {
+  assert.equal(catalog.products.length, 183, `товаров в прайсе ${catalog.products.length}, а не 183`);
+  assert.equal(catalog.previews.length, 27, `превью в прайсе ${catalog.previews.length}, а не 27`);
+  assert.equal(catalog.kits.length, 3, `наборов в прайсе ${catalog.kits.length}, а не 3`);
+  assert.equal(catalog.categories.length, 12, `групп в прайсе ${catalog.categories.length}, а не 12`);
+
+  assert.ok(siteV2 && Array.isArray(siteV2.products) && Array.isArray(siteV2.kits) && Array.isArray(siteV2.categories),
+    'site-v2/data.js не отдал SITE_DATA с products/kits/categories');
+  assert.equal(siteV2.products.length, 210, `site-v2 отдал ${siteV2.products.length} позиций, а не 210`);
+  const actual = new Map(siteV2.products.map((item) => [item.id, item]));
+  const expected = [...catalog.products, ...catalog.previews];
+  assert.equal(actual.size, expected.length, 'в site-v2 есть повторяющиеся id');
+  assert.deepEqual(expected.filter((entry) => !actual.has(entry.id)).map((entry) => entry.id), [],
+    'в site-v2 не хватает позиций из прайса');
+  assert.deepEqual([...actual.keys()].filter((id) => !expected.some((entry) => entry.id === id)), [],
+    'в site-v2 есть позиции, которых нет в прайсе');
+
+  const problems = [];
+  for (const entry of expected) {
+    const got = actual.get(entry.id);
+    if (!got) { problems.push(`${entry.id}: нет в site-v2`); continue; }
+    const want = siteProduct(entry);
+    for (const field of ['title', 'cat', 'price', 'label', 'grams', 'kind', 'perKg']) {
+      if (got[field] !== want[field]) {
+        problems.push(`${entry.id}.${field}: site-v2=${JSON.stringify(got[field])}, прайс=${JSON.stringify(want[field])}`);
+      }
+    }
+    if (!got.displayTitle || !String(got.displayTitle).trim()) problems.push(`${entry.id}.displayTitle: пусто`);
+  }
+  assert.deepEqual(problems, [], `site-v2 разошёлся с прайсом в ${problems.length} поле(ях):\n${problems.slice(0, 10).join('\n')}`);
+
+  const categoryProblems = [];
+  const expectedCategories = catalog.categories.map((category) => ({
+    cat: category.cat,
+    title: category.title,
+    short: category.short,
+    count: siteV2.products.filter((product) => product.cat === category.cat).length,
+  }));
+  assert.equal(siteV2.categories.length, 12, `site-v2 отдал ${siteV2.categories.length} групп, а не 12`);
+  for (let index = 0; index < expectedCategories.length; index += 1) {
+    const want = expectedCategories[index];
+    const got = siteV2.categories[index];
+    for (const field of ['cat', 'title', 'short', 'count']) {
+      if (got[field] !== want[field]) categoryProblems.push(`группа ${want.cat}.${field}: site-v2=${JSON.stringify(got[field])}, прайс=${JSON.stringify(want[field])}`);
+    }
+  }
+  assert.deepEqual(categoryProblems, [], `группы site-v2 разошлись: ${categoryProblems.join(' | ')}`);
+
+  const byId = new Map(expected.map((entry) => [entry.id, entry]));
+  const kitProblems = [];
+  assert.equal(siteV2.kits.length, 3, `site-v2 отдал ${siteV2.kits.length} наборов, а не 3`);
+  for (const kit of catalog.kits) {
+    const got = siteV2.kits.find((candidate) => candidate.id === kit.id);
+    if (!got) { kitProblems.push(`набор ${kit.id}: нет в site-v2`); continue; }
+    if (got.label !== kit.label) kitProblems.push(`набор ${kit.id}.label: site-v2=${got.label}, прайс=${kit.label}`);
+    if (got.title !== kit.title) kitProblems.push(`набор ${kit.id}.title: site-v2=${got.title}, прайс=${kit.title}`);
+    if (got.items.length !== kit.items.length) kitProblems.push(`набор ${kit.id}.items: site-v2=${got.items.length}, прайс=${kit.items.length}`);
+    for (const [index, item] of kit.items.entries()) {
+      const entry = byId.get(item.productId);
+      const pack = entry?.packs?.[item.packIdx];
+      const wantPrice = pack ? pack.price : Math.round((((entry?.pricePerKg || 0) * 300) / 1000) / 10) * 10;
+      const actualItem = got.items[index];
+      if (!actualItem || actualItem.id !== item.productId) kitProblems.push(`набор ${kit.id}[${index}]: позиция не совпала`);
+      else if (actualItem.price !== wantPrice) kitProblems.push(`набор ${kit.id}[${index}].price: site-v2=${actualItem.price}, прайс=${wantPrice}`);
+    }
+    if (got.total !== got.items.reduce((sum, item) => sum + item.price, 0)) kitProblems.push(`набор ${kit.id}.total не равен сумме позиций`);
+  }
+  assert.deepEqual(kitProblems, [], `наборы site-v2 разошлись: ${kitProblems.join(' | ')}`);
 });

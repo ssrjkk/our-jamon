@@ -1374,9 +1374,19 @@ test.describe('Pages: меньше движения', () => {
     // Заглушка режет длительность до микросекунд, поэтому движок обязан не держать
     // ни одной анимации в состоянии running — иначе «меньше движения» осталось бы словом.
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.evaluate(дваКадра);
-    expect(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length),
-      'под «меньше движения» на Pages что-то продолжает двигаться').toBe(0);
+    // Переходы шапки под «меньше движения» длятся 0.01 мс, но создаются уже после
+    // прокрутки: снимок сразу после двух кадров ловил их в running. Опрос повторяет
+    // замер, пока микро-переходы не завершатся, и заодно не пропускает анимацию
+    // длиннее заглушки — она останется в списке даже после завершения.
+    await expect.poll(() => page.evaluate(() => document.getAnimations().map((animation) => {
+      const timing = animation.effect && animation.effect.getTiming ? animation.effect.getTiming() : {};
+      return {
+        состояние: animation.playState,
+        длительность: typeof timing.duration === 'number' ? timing.duration : 0,
+        имя: animation.animationName || 'transition',
+      };
+    }).filter((animation) => animation.состояние === 'running' || animation.длительность > 20)),
+    { timeout: 3000, message: 'под «меньше движения» на Pages что-то продолжает двигаться' }).toEqual([]);
 
     await открываемПанель(page, 'catalog');
     const card = page.locator('#catalog .product-card').first();

@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const sqlite = require('node:sqlite');
 const { execFileSync } = require('node:child_process');
@@ -89,7 +90,7 @@ test('gates выгружает репозиторий раньше, чем пр�
   assert.ok(начало >= 0 && конец > начало, 'в CI нет изолируемой задачи gates — гейт потерял опору');
   const задача = ci.slice(начало, конец);
   assert.match(задача, /working-directory: shop/, 'gates больше не собирается из подкаталога — проверку порядка шагов пора пересматривать');
-  const выгрузка = задача.indexOf('actions/checkout@v4');
+  const выгрузка = задача.search(/actions\/checkout@v\d+/);
   const guard = задача.indexOf('name: Require green CodeQL');
   assert.ok(выгрузка >= 0, 'в gates нет выгрузки репозитория');
   assert.ok(guard >= 0, 'в gates нет шага проверки результата CodeQL');
@@ -178,6 +179,7 @@ test('restore drill запускает изолированное приложе
   db.prepare('INSERT INTO reservations VALUES (?)').run('NH-RESTORE');
   db.close();
   fs.writeFileSync(path.join(dir, 'server.js'), `require('node:http').createServer((request, response) => { response.writeHead(request.url === '/api/health' ? 200 : 404, { 'content-type': 'application/json' }); response.end(JSON.stringify(request.url === '/api/health' ? { status: 'ok', database: 'ok' } : {})); }).listen(Number(process.env.PORT), '127.0.0.1');\n`);
+  fs.chmodSync(dir, 0o755);
   try {
     const output = execFileSync(process.execPath, [path.join(root, 'scripts', 'verify-orders-backup.mjs'), backup], {
       cwd: dir,
@@ -235,6 +237,66 @@ test('provision создаёт deploy-пользователя и не меня�
   assert.match(script, /install -d -m 700 "\$ROOT" \/var\/backups\/nash-hamon/);
   assert.match(script, /mkdir -p \/etc\/systemd\/system/);
   assert.doesNotMatch(script, /install -d -m 700[^\n]*\/etc\/systemd\/system/);
+});
+
+test('provision пишет DOMAIN/CADDY_EMAIL в .env идемпотентно, не затирая реальные значения', () => {
+  const provision = read('provision-vps.sh');
+  assert.match(provision, /source "\$\(dirname "\$0"\)\/env-file\.sh"/);
+  assert.match(provision, /set_env_value "\$ROOT\/\.env" DOMAIN "\$DOMAIN"/);
+  assert.match(provision, /set_env_value "\$ROOT\/\.env" CADDY_EMAIL "\$CADDY_EMAIL"/);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'env-file-'));
+  fs.copyFileSync(path.join(deploy, 'env-file.sh'), path.join(tmp, 'env-file.sh'));
+  const run = (name, domain, email) => {
+    execFileSync('bash', [
+      '-c',
+      'source ./env-file.sh; set_env_value "$1" DOMAIN "$2"; set_env_value "$1" CADDY_EMAIL "$3"',
+      '_', name, domain, email,
+    ], { cwd: tmp, stdio: 'pipe' });
+  };
+  try {
+    const fresh = 'fresh.env';
+    run(fresh, 'shop.example.ru', 'ops@example.ru');
+    assert.match(fs.readFileSync(path.join(tmp, fresh), 'utf8'), /^DOMAIN=shop\.example\.ru$/m);
+    assert.match(fs.readFileSync(path.join(tmp, fresh), 'utf8'), /^CADDY_EMAIL=ops@example\.ru$/m);
+    assert.equal(fs.statSync(path.join(tmp, fresh)).mode & 0o777, 0o600);
+
+    const existing = 'existing.env';
+    fs.writeFileSync(path.join(tmp, existing), 'SHOP_MODE=live\nDOMAIN=\nCADDY_EMAIL=admin@example.ru\n');
+    run(existing, 'shop.example.ru', 'ops@example.ru');
+    assert.match(fs.readFileSync(path.join(tmp, existing), 'utf8'), /^DOMAIN=shop\.example\.ru$/m,
+      'пустой DOMAIN из шаблона не заполнился');
+    assert.match(fs.readFileSync(path.join(tmp, existing), 'utf8'), /^CADDY_EMAIL=ops@example\.ru$/m,
+      'placeholder CADDY_EMAIL не заменился');
+
+    const real = 'real.env';
+    fs.writeFileSync(path.join(tmp, real), 'DOMAIN=shop.real.ru\nCADDY_EMAIL=owner@real.ru\n');
+    run(real, 'other.example.ru', 'other@example.ru');
+    assert.match(fs.readFileSync(path.join(tmp, real), 'utf8'), /^DOMAIN=shop\.real\.ru$/m,
+      'provision затёр уже заполненный DOMAIN');
+    assert.match(fs.readFileSync(path.join(tmp, real), 'utf8'), /^CADDY_EMAIL=owner@real\.ru$/m,
+      'provision затёр уже заполненный CADDY_EMAIL');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('оба env-примера объявляют DOMAIN и CADDY_EMAIL', () => {
+  for (const file of [path.join(repo, 'shop', '.env.example'), path.join(deploy, '.env.example')]) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /^DOMAIN=\S+$/m, `${file}: нет DOMAIN`);
+    assert.match(text, /^CADDY_EMAIL=\S+$/m, `${file}: нет CADDY_EMAIL`);
+  }
+});
+
+test('Compose передаёт .env приложению, а TRUST_PROXY_HEADERS и sandbox закреплены в production', () => {
+  const compose = read('docker-compose.yml');
+  assert.match(compose, /env_file:\s*\n\s*- \.env/, 'app больше не получает .env');
+  const workflow = fs.readFileSync(path.join(repo, '.github', 'workflows', 'deploy.yml'), 'utf8');
+  assert.match(workflow, /TRUST_PROXY_HEADERS=1 is required behind Caddy/);
+  assert.match(workflow, /TBANK_SANDBOX=1 is forbidden in production/);
+  assert.match(workflow, /TBANK_BASE_URL must not point to the T-Bank sandbox in production/);
+  assert.match(read('.env.example'), /^TRUST_PROXY_HEADERS=1$/m);
 });
 
 test('shell-скрипты деплоя синтаксически корректны', () => {

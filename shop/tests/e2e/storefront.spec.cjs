@@ -1711,7 +1711,9 @@ test('полировка обеих витрин — selection, tap, скрол�
     await card.hover();
     await expect.poll(() => styleOf(card), { timeout: 3000 }).not.toBe(before);
     const button = page.locator('.add-btn').first();
-    await button.scrollIntoViewIfNeeded();
+    // На mobile виджет связи прижат к правому нижнему краю и накрывает кнопку, если та
+    // оказалась у нижней границы экрана. Для проверки press-отклика ставим её в центр.
+    await button.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const box = await button.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -2409,6 +2411,15 @@ test('next: заголовки безопасности и мета главно
   expect(html).toMatch(/property="og:image" content="https?:\/\//);
   expect(html).toContain('name="theme-color" content="#5B2824"');
   expect(html).toContain('<html lang="ru"');
+
+  // Карточка товара отдаёт собственные заголовок и описание: у части позиций прайс
+  // не даёт описания, и превью в мессенджере не должно оставаться пустым.
+  const bare = PRICED.find((product) => !product.description.trim()) ?? PRICED[0];
+  const productHtml = await (await request.get(`${baseURL}/product/${bare.id}`)).text();
+  expect(productHtml, 'в карточке товара нет собственного og:title').toContain(`property="og:title" content="${bare.title}"`);
+  const ogDescription = (productHtml.match(/property="og:description" content="([^"]*)"/) || [])[1] ?? '';
+  expect(ogDescription, `у карточки ${bare.id} пустой og:description`).not.toBe('');
+  expect(productHtml, 'в карточке товара нет twitter-превью').toContain('name="twitter:card" content="summary_large_image"');
 });
 
 // Контролы измеряются в браузере, а не по тексту CSS: каскад и медиазапросы решают.
@@ -2510,4 +2521,32 @@ test('статическая витрина отдаёт один canonical на
   const links = html.match(/<link rel="canonical" href="([^"]+)"/g) || [];
   expect(links.length, 'canonical должен быть ровно один').toBe(1);
   expect(links[0]).toContain('href="https://');
+});
+
+// У site-v2 не было ни одной браузерной проверки: unit сверял прайс и артефакт, но саму
+// витрину никто не открывал. Контракт минимальный: каталог строится, корзина открывается,
+// скрипт не падает, страница уже вьюпорта и закрыта от индексации.
+test('site-v2: каталог, корзина и мета второй витрины работают', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${staticURL}/site-v2/index.html`);
+  await expect(page.locator('h1').first()).toBeVisible();
+  await page.goto(`${staticURL}/site-v2/index.html#/catalog`);
+  await expect(page.locator('#catalog .card').first()).toBeVisible();
+  expect(await page.locator('#catalog .card').count(), 'каталог site-v2 пуст').toBeGreaterThan(60);
+  const meta = await page.evaluate(() => ({
+    robots: document.querySelector('meta[name="robots"]')?.content || '',
+    canonical: document.querySelector('link[rel="canonical"]')?.href || '',
+    og: document.querySelector('meta[property="og:image"]')?.content || '',
+  }));
+  expect(meta.robots, 'site-v2 открыт индексации').toContain('noindex');
+  expect(meta.canonical, 'site-v2: canonical ушёл на чужой адрес').toBe('https://ssrjkk.github.io/our-jamon/site-v2/');
+  expect(meta.og, 'site-v2: og:image не абсолютный').toBe('https://ssrjkk.github.io/our-jamon/site-v2/assets/brand/og-card.jpg');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    'site-v2 шире вьюпорта').toBeLessThanOrEqual(1);
+  await page.locator('.cart-btn').click();
+  await expect(page.locator('dialog.cart[open]')).toBeVisible();
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(axe.violations.map((item) => ({ id: item.id, impact: item.impact, nodes: item.nodes.length }))).toEqual([]);
+  expect(errors, 'site-v2 уронил скрипт').toEqual([]);
 });

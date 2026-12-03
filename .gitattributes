@@ -1,0 +1,32 @@
+# Нормализация текста: в репозитории и в рабочей копии — LF.
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.bash text eol=lf
+*.cjs text eol=lf
+*.mjs text eol=lf
+*.js text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+
+# Бинарные файлы: git не должен пытаться склеивать или нормализовать их.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.avif binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.zip binary
+*.pdf binary
+*.sqlite binary
+*.mp4 binary
+*.webm binary
