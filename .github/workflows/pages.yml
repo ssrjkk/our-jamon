@@ -71,7 +71,7 @@ jobs:
             echo "в /site-v2/ артефакта попали служебные файлы" >&2
             exit 1
           fi
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: demo-dist
 
