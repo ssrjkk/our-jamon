@@ -92,8 +92,9 @@ test('the supplier price list is the only catalog source', () => withSystem(asyn
 test('product photos match verified sources and both asset mirrors', () => withSystem(async s => {
   const { PRODUCTS, PREVIEWS } = s.load('lib/products.ts');
   const rows = JSON.parse(fs.readFileSync(path.join(root, 'scripts/price-0711.rows.json'), 'utf8'));
-  const rejected = new Set(['НФ-00000112', 'НФ-00000228']);
-  const mediaCodes = new Set(rows.filter(row => row.media && !rejected.has(row.code)).map(row => row.code));
+  const rejected = new Set(['НФ-00000228']);
+  const official = new Set(JSON.parse(fs.readFileSync(path.join(root, 'scripts/official-site-photos.json'), 'utf8')));
+  const mediaCodes = new Set(rows.filter(row => (row.media || official.has(row.code)) && !rejected.has(row.code)).map(row => row.code));
   for (const product of PRODUCTS) {
     const expected = mediaCodes.has(product.code) ? `img/${product.id}.webp` : undefined;
     assert.equal(product.imageUrl, expected ? `/${expected}` : undefined, product.id);

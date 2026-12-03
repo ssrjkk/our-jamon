@@ -1555,7 +1555,9 @@ test('полировка обеих витрин — selection, tap, скрол�
     await card.hover();
     await expect.poll(() => styleOf(card), { timeout: 3000 }).not.toBe(before);
     const button = page.locator('.add-btn').first();
-    await button.scrollIntoViewIfNeeded();
+    // На mobile виджет связи прижат к правому нижнему краю и накрывает кнопку, если та
+    // оказалась у нижней границы экрана. Для проверки press-отклика ставим её в центр.
+    await button.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     const box = await button.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();

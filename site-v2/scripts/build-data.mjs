@@ -249,6 +249,12 @@ const descriptionOf = (product, entry) => {
   if (product.cat === 'sweets' && composition && !noSugar) {
     second = `В составе: ${clipList(composition)}.`;
   }
+  if (['piece', 'leg', 'sliced'].includes(product.cat) && composition) {
+    first = `${first} Состав: ${clipList(composition)}.`;
+  }
+  if (product.cat === 'oils' && raw && !composition) {
+    second = `${clipList(raw, 240)}.`;
+  }
   if (product.kind === 'quote') {
     second = product.cat === 'leg'
       ? 'Цену, вес и наличие уточним в Telegram.'
