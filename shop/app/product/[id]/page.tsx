@@ -14,10 +14,23 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   await connection();
   const { id } = await params;
   const product = (await getProducts()).find((entry) => entry.id === id);
-  // Карточка без товара не должна попадать в индекс как пустая страница с canonical.
-  return product
-    ? { title: product.title, description: product.description, alternates: { canonical: `/product/${product.id}` } }
-    : { title: 'Товар не найден', robots: { index: false, follow: false } };
+  if (!product) return { title: 'Товар не найден', robots: { index: false, follow: false } };
+  // У части позиций прайс не даёт описания: подставляем проверенный текст раздела,
+  // а не пустое og:description, по которому мессенджеры показывают превью без подписи.
+  const description = product.description.trim() || CATEGORY_TITLES[product.category].note;
+  return {
+    title: product.title,
+    description,
+    alternates: { canonical: `/product/${product.id}` },
+    openGraph: {
+      type: 'website',
+      title: product.title,
+      description,
+      url: `/product/${product.id}`,
+      images: [{ url: '/brand/og-card.jpg', width: 1200, height: 630, alt: product.title }],
+    },
+    twitter: { card: 'summary_large_image', title: product.title, description, images: ['/brand/og-card.jpg'] },
+  };
 }
 export const instant = false;
 
