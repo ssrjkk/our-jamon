@@ -76,7 +76,7 @@ jobs:
           set -euo pipefail
           [[ "$ACTIONS_RESULT" == 'success' ]] || { echo "CodeQL actions is not green: $ACTIONS_RESULT" >&2; exit 1; }
           [[ "$JAVASCRIPT_RESULT" == 'success' ]] || { echo "CodeQL JavaScript is not green: $JAVASCRIPT_RESULT" >&2; exit 1; }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
           cache: npm
@@ -94,7 +94,7 @@ jobs:
         working-directory: shop
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
           cache: npm
@@ -115,7 +115,7 @@ jobs:
         working-directory: shop
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "24"
           cache: npm
