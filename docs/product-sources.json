@@ -7,11 +7,12 @@
   },
   "summary": {
     "descriptionsAdded": 36,
-    "imagesAddedOrReplaced": 56,
-    "replacedLowres": 45,
+    "imagesAddedOrReplaced": 64,
+    "replacedLowres": 53,
     "addedWhereNone": 11,
     "remainingWithoutDescription": 9,
-    "remainingProductsWithoutNormalPhoto": 112
+    "remainingProductsWithoutNormalPhoto": 104,
+    "secondPass": "2026-12-03: +8 фото (Bernal 3, DISPAC 3, Сальково 2), остаток 104"
   },
   "items": [
     {
@@ -997,6 +998,102 @@
       "imagePage": "https://xn--80adkoyhrfb1d.xn--p1ai/catalog/primi-piatti/pashtet-iz-gusinoy-pecheni-s-vyalennoy-klyukvoy",
       "imageSize": "897x891",
       "photoBefore": "none"
+    },
+    {
+      "id": "nf-00000219",
+      "title": "Оливки GORDAL в анчоусном рассоле, Bernal, с/к, 300 г",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000219.webp",
+      "imageSource": "https://www.aceitunasbernal.com/img/producto/Gordal-Envase-01.jpg",
+      "imagePage": "https://www.aceitunasbernal.com/ficha/aceitunas/gordal?id=46",
+      "imageSize": "800x800",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000222",
+      "title": "Оливки CHUPADEDOS, Bernal, с/к, 436 г",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000222.webp",
+      "imageSource": "https://www.aceitunasbernal.com/img/producto/Chupadedos-Envase-02.jpg",
+      "imagePage": "https://www.aceitunasbernal.com/ficha/especialidades/chupadedos?id=55",
+      "imageSize": "800x800",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000230",
+      "title": "Оливки GASPACHA с перцем и морковью, Bernal, 300 г",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000230.webp",
+      "imageSource": "https://www.aceitunasbernal.com/img/producto/Gazpacha-Envase-02.jpg",
+      "imagePage": "https://www.aceitunasbernal.com/ficha/especialidades/gazpacha?id=59",
+      "imageSize": "800x800",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000090",
+      "title": "Брускетта из перцев 212 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000090.webp",
+      "imageSource": "https://www.dispacconserve.com/public/uploads/_1601987933.jpg",
+      "imagePage": "https://www.dispacconserve.com/bruschetta-ai-peperoni",
+      "imageSize": "1650x1014",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000096",
+      "title": "Оливки зеленые сладкие 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000096.webp",
+      "imageSource": "https://www.dispacconserve.com/public/uploads/_1601989661.jpg",
+      "imagePage": "https://www.dispacconserve.com/olive-verdi-dolci-di-sicilia-in-salamoia",
+      "imageSize": "1473x1008",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000097",
+      "title": "Каперсы в винном уксусе 212 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000097.webp",
+      "imageSource": "https://www.dispacconserve.com/public/uploads/capperi-all-aceto_1542127639.jpg",
+      "imagePage": "https://www.dispacconserve.com/capperi-all-aceto",
+      "imageSize": "1200x719",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000111",
+      "title": "Сыр твёрдый 18 мес 45% вакуум 150 гр. (Сальково)",
+      "category": "cheese",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000111.webp",
+      "imageSource": "https://salkovo.ru/upload/iblock/1ca/rvone8ksd55pdft9ssy5ph36asx5r5de/kraftovyy-tvyerdyy-syr.jpg",
+      "imagePage": "https://salkovo.ru/shop/vyderzhannye_syry/kraftovyy_tvyerdyy_syr18/",
+      "imageSize": "5115x4017",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000117",
+      "title": "Рийет из утки классический 180 г. (Сальково)",
+      "category": "snacks",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000117.webp",
+      "imageSource": "https://salkovo.ru/upload/iblock/71d/k5zwhj7fcxadv019y03pxgn56v1gkjvd/riyet-iz-utki-klassicheskiy.jpg",
+      "imagePage": "https://salkovo.ru/shop/Delikatesnaya%20produktsiya/riyet_iz_utki_klassicheskiy/",
+      "imageSize": "1500x1500",
+      "photoBefore": "lowres"
     }
   ]
 }
