@@ -7,12 +7,12 @@
   },
   "summary": {
     "descriptionsAdded": 36,
-    "imagesAddedOrReplaced": 135,
-    "replacedLowres": 114,
-    "addedWhereNone": 21,
+    "imagesAddedOrReplaced": 144,
+    "replacedLowres": 121,
+    "addedWhereNone": 23,
     "remainingWithoutDescription": 9,
-    "remainingProductsWithoutNormalPhoto": 33,
-    "secondPass": "2026-12-03, проход 4: +51 фото (Le Bonta Del Casale/DISPAC 14, Enjoy Food 15, Cape Herb & Spice 11, Aceitunas Bernal 2, Panealba 2, PRIMI PIATTI 1, El Almendro 1, Сальково 4, Tasty Story 1); остаток 33"
+    "remainingProductsWithoutNormalPhoto": 24,
+    "secondPass": "2026-12-03, проход 4: +51 фото (Le Bonta Del Casale/DISPAC 14, Enjoy Food 15, Cape Herb & Spice 11, Aceitunas Bernal 2, Panealba 2, PRIMI PIATTI 1, El Almendro 1, Сальково 4, Tasty Story 1); остаток 33; проход 5: +9 фото (Дом Хамона 2, Сальково 1, Enjoy Food 2, Cipriani 2, Le Bonta Del Casale 1, Aceitunas Bernal 1); остаток 24"
   },
   "items": [
     {
@@ -33,10 +33,10 @@
       "category": "sliced",
       "descriptionAdded": true,
       "descriptionSource": "https://domhamona.ru/hamon10",
-      "imageFile": null,
-      "imageSource": null,
-      "imagePage": null,
-      "imageSize": null,
+      "imageFile": "img/nf-00000005.webp",
+      "imageSource": "https://cdn1.ozone.ru/s3/multimedia-1-m/7315131046.jpg",
+      "imagePage": "https://ozon.by/product/hamon-v-narezke-100g-vyderzhka-10-mesyatsev-v-vakuumnoy-upakovke-1865613330/",
+      "imageSize": "1200x1200",
       "photoBefore": "none"
     },
     {
@@ -81,10 +81,10 @@
       "category": "sliced",
       "descriptionAdded": true,
       "descriptionSource": "https://domhamona.ru/hamon22",
-      "imageFile": null,
-      "imageSource": null,
-      "imagePage": null,
-      "imageSize": null,
+      "imageFile": "img/nf-00000009.webp",
+      "imageSource": "https://cdn1.ozone.ru/s3/multimedia-1-d/7315181293.jpg",
+      "imagePage": "https://ozon.by/product/hamon-v-narezke-100g-vyderzhka-22-mesyatsa-v-vakuumnoy-upakovke-1865640600/",
+      "imageSize": "1200x1200",
       "photoBefore": "none"
     },
     {
@@ -1922,6 +1922,90 @@
       "imagePage": "https://www.salkovo.ru/shop/kulinarnaya_produktsiya/muss_iz_kurinoy_pecheni/",
       "imageSize": "745x755",
       "photoBefore": "none"
+    },
+    {
+      "id": "nf-00000057",
+      "title": "Сыр твёрдый 24 мес вакуум 150 гр (для наборов)",
+      "category": "cheese",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000057.webp",
+      "imageSource": "https://www.salkovo.ru/upload/iblock/fd1/yk36hkouzsagya7ni5a5grc474s253lt/kraftovyy-tvyerdyy-syr.jpg",
+      "imagePage": "https://www.salkovo.ru/shop/vyderzhannye_syry/kraftovyy_tvyerdyy_syr24m/",
+      "imageSize": "1400x1234",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000061",
+      "title": "Томат вяленный 125 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000061.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big2/hlr-system/143/868/330/510/181/37/100071311753b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/tomaty-enjoy-food-vyalenye-v-podsolnechnom-masle-s-provanskimi-travami-125-ml-100071311753/",
+      "imageSize": "600x600",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000064",
+      "title": "Томат вяленный пряный 200 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000064.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big2/hlr-system/982/728/238/161/69/100070294619b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/pomidory-vyalenye-enjoy-food-pryanye-200-g-100070294619_16243/",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000080",
+      "title": "Масло трюфельное с белым трюфелем 250 мл. (Le Bonta Del Casale)",
+      "category": "oils",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000080.webp",
+      "imageSource": "https://olivaitalia.ru/upload/iblock/673/673406bdd59eab9308bfb755c615199e.jpg",
+      "imagePage": "https://olivaitalia.ru/catalog/maslo_olivkovoe_vkusami/tryufelnoe_maslo_s_belym_tryufelem_250ml.html",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000081",
+      "title": "Масло трюфельное с черным (летним) трюфелем 100 мл. (Le Bonta Del Casale)",
+      "category": "oils",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000081.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big1/hlr-system/143/242/252/120/161/8/100063965615b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/maslo-olivkovoe-cipriani-tartufi-s-chernym-tryufelem-100-ml-100063965615/",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000092",
+      "title": "Микс оливок и маслин без косточки 314 мл",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000092.webp",
+      "imageSource": "https://cdn1.ozone.ru/s3/multimedia-1-q/7959605642.jpg",
+      "imagePage": "https://www.ozon.ru/product/olivki-i-masliny-le-bonta-del-casale-bez-kostochki-280g-160517968/",
+      "imageSize": "1000x667",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000229",
+      "title": "Оливки GORDAL, Bernal, Б/К, стекло, 300 г",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000229.webp",
+      "imageSource": "https://static.onlinetrade.ru/img/items/m/olivki_bernal_gordal_zelenye_krupnye_bez_kostochki_300_g_2513418_1.jpg",
+      "imagePage": "https://m.onlinetrade.ru/catalogue/konservy_ovoshchnye-c3571/bernal/olivki_bernal_gordal_zelenye_krupnye_bez_kostochki_300_g_8428391001321-3587313.html",
+      "imageSize": "550x550",
+      "photoBefore": "lowres"
     }
   ]
 }
