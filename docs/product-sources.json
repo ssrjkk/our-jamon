@@ -7,12 +7,12 @@
   },
   "summary": {
     "descriptionsAdded": 36,
-    "imagesAddedOrReplaced": 84,
-    "replacedLowres": 68,
-    "addedWhereNone": 16,
+    "imagesAddedOrReplaced": 135,
+    "replacedLowres": 114,
+    "addedWhereNone": 21,
     "remainingWithoutDescription": 9,
-    "remainingProductsWithoutNormalPhoto": 84,
-    "secondPass": "2026-12-03, проход 3: +21 фото (DISPAC 3, Panealba 2, PRIMI 2, Antico 1, Atelier/Груня 8, Bernal 5); кадр nf-00000117 (70 г) отбракован, возвращён прежний 180 г; остаток 84"
+    "remainingProductsWithoutNormalPhoto": 33,
+    "secondPass": "2026-12-03, проход 4: +51 фото (Le Bonta Del Casale/DISPAC 14, Enjoy Food 15, Cape Herb & Spice 11, Aceitunas Bernal 2, Panealba 2, PRIMI PIATTI 1, El Almendro 1, Сальково 4, Tasty Story 1); остаток 33"
   },
   "items": [
     {
@@ -136,6 +136,18 @@
       "photoBefore": "lowres"
     },
     {
+      "id": "nf-00000056",
+      "title": "Сыр твёрдый 18 мес вакуум 150 гр (для наборов)",
+      "category": "cheese",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000056.webp",
+      "imageSource": "https://www.salkovo.ru/upload/iblock/1ca/rvone8ksd55pdft9ssy5ph36asx5r5de/kraftovyy-tvyerdyy-syr.jpg",
+      "imagePage": "https://www.salkovo.ru/shop/vyderzhannye_syry/kraftovyy_tvyerdyy_syr18/",
+      "imageSize": "1400x1099",
+      "photoBefore": "lowres"
+    },
+    {
       "id": "nf-00000058",
       "title": "Сыр твёрдый «Сальково» 36 мес вакуум 150 гр. (для наборов)",
       "category": "cheese",
@@ -145,6 +157,210 @@
       "imageSource": "https://salkovo.ru/upload/iblock/375/zod08wwo5k1w2dqwdztf6qhi6n16knu4/kraftovyy-tvyerdyy-syr-.jpg",
       "imagePage": "https://salkovo.ru/shop/vyderzhannye_syry/",
       "imageSize": "1200x938",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000060",
+      "title": "Томат вяленный 200 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000060.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big1/hlr-system/982/949/268/161/69/100070294621b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/pomidory-vyalenye-enjoy-food-v-masle-200-g-100070294621_16243/",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000062",
+      "title": "Томат вяленный с прованскими травами 200 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000062.webp",
+      "imageSource": "https://basket-33.wbbasket.ru/vol7011/part701114/701114562/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/701114562/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000063",
+      "title": "Томат вяленный с прованскими травами 125 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000063.webp",
+      "imageSource": "https://basket-33.wbbasket.ru/vol7011/part701114/701114562/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/701114562/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000065",
+      "title": "Томат вяленный пряный 125 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000065.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big1/hlr-system/143/945/979/310/181/37/100071311805b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/tomaty-enjoy-food-pryanyy-vyalenyy-125-ml-100071311805/otzyvy/",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000066",
+      "title": "Брускетта с оливкой и вяленным томатом 200 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000066.webp",
+      "imageSource": "https://basket-33.wbbasket.ru/vol7038/part703824/703824891/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/703824891/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000068",
+      "title": "Брускетта с оливкой, маслиной и вяленным томатом 200 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000068.webp",
+      "imageSource": "https://avatars.mds.yandex.net/get-eda/3550919/ff763390a6a817772ef3b37e103bdfef/orig",
+      "imagePage": "https://eda.yandex.ru/retail/globus_new/product/62a37496-408e-49da-8a6d-58d488cc61ea",
+      "imageSize": "1097x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000069",
+      "title": "Брускетта с оливкой, маслиной и вяленным томатом 125 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000069.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big1/hlr-system/143/692/659/710/181/37/100071311584b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/brusketta-enjoy-food-s-olivkami-i-maslinami-i-vyalenymi-tomatami-125-ml-100071311584/spec/",
+      "imageSize": "600x600",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000070",
+      "title": "Слива вяленная пряная 200 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000070.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big2/hlr-system/-19/820/820/912/610/41/100074981876b0.webp",
+      "imagePage": "https://megamarket.ru/catalog/details/slivy-enjoy-food-pryanye-vyalenye-200-ml-100074981876/otzyvy/",
+      "imageSize": "595x600",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000071",
+      "title": "Слива вяленная пряная 125 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000071.webp",
+      "imageSource": "https://avatars.mds.yandex.net/get-eda/2761069/116fdbb71616bab45f7709ac367d85d4/orig",
+      "imagePage": "https://eda.yandex.ru/retail/globus_new/product/c2e3dec4-3a11-4dfa-b7b7-181248294a2e",
+      "imageSize": "1389x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000072",
+      "title": "Клубника вяленная с травами 125 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000072.webp",
+      "imageSource": "https://basket-34.wbbasket.ru/vol7094/part709456/709456051/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/709456051/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000073",
+      "title": "Оливки гриль в масле 200 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000073.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big2/hlr-system/136/705/547/953/112/8/100074372407b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/olivki-enjoy-food-zelenye-gril-200-ml-100074372407/",
+      "imageSize": "906x906",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000075",
+      "title": "Перец мини чили в маринованный 250 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000075.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big1/hlr-system/134/054/939/442/715/9/100075185225b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/ovoshnye-konservy-enjoy-food-perec-mini-chili-marinovannyy-220-g-100075185225_16243/",
+      "imageSize": "977x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000076",
+      "title": "Перец черри острый маринованный 250 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000076.webp",
+      "imageSource": "https://basket-41.wbbasket.ru/vol9844/part984491/984491433/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/984491433/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000077",
+      "title": "Перец черри со сливочным сыром 250 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000077.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big1/hlr-system/136/705/355/753/112/8/100074372405b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/perec-cherri-enjoy-food-marinovannyy-so-slivochnym-syrom-250-ml-100074372405/",
+      "imageSize": "1050x1050",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000078",
+      "title": "Перец халапеньо со сливочным сыром 250 мл. (Enjoy Food)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000078.webp",
+      "imageSource": "https://ir.ozone.ru/s3/multimedia-1-j/9101965555.jpg",
+      "imagePage": "https://www.ozon.ru/product/perets-marinovannyy-enjoyfood-halapeno-so-slivochnym-syrom-250ml-rossiya-3543953541/",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000085",
+      "title": "Песто по-генуэзски 212 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000085.webp",
+      "imageSource": "https://ir.ozone.ru/s3/multimedia-1-a/7164254314.jpg",
+      "imagePage": "https://www.ozon.ru/product/brusketta-le-bonta-del-casale-pesto-po-genuezski-212ml-italiya-1731793140/",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000086",
+      "title": "Брускетта из артишоков 212 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000086.webp",
+      "imageSource": "https://ir.ozone.ru/s3/multimedia-1-1/7164197641.jpg",
+      "imagePage": "https://www.ozon.ru/product/brusketta-le-bonta-del-casale-po-derevenski-212ml-italiya-1731737943/",
+      "imageSize": "1400x1400",
       "photoBefore": "lowres"
     },
     {
@@ -196,6 +412,54 @@
       "photoBefore": "lowres"
     },
     {
+      "id": "nf-00000091",
+      "title": "Кусочки артишоков по-апулийски 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000091.webp",
+      "imageSource": "https://bahetle-sib.ru/storage/goods/239709_wmeka.jpg",
+      "imagePage": "https://bahetle-sib.ru/goods/artishoki-le-bonta-del-kasale-kusochki-po-apuliyski-st-b-314ml--239709",
+      "imageSize": "1200x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000093",
+      "title": "Оливки «Березана» 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000093.webp",
+      "imageSource": "https://avatars.mds.yandex.net/get-mpic/18729742/picc68effd81b80b0112baab561a5f7c0d4/orig",
+      "imagePage": "https://market.yandex.ru/card/olivki-le-bonta-del-casale-sort-barezana-314ml/103107700242?utm_source_service=img&icookie=SnU6UT4bJQI7jmsrqE4oJBK%2FckJ51V1iyqaPLF%2FACV%2Bi9gBmmf6d8KPe9xR6OKQv8FAkkjWnKPyRi7R287aNuO2QGIM%3D&wprid=1796306905297625-6670745623819127466-x22viz25j2k53bgs-BAL&src_pof=972",
+      "imageSize": "997x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000094",
+      "title": "Оливки «Белла ди Черинола» 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000094.webp",
+      "imageSource": "https://avatars.mds.yandex.net/get-mpic/18729742/picc68effd81b80b0112baab561a5f7c0d4/orig",
+      "imagePage": "https://market.yandex.ru/card/olivki-le-bonta-del-casale-sort-barezana-314ml/103107700242?utm_source_service=img&icookie=GudSphHRQxazLymn%2FADf42jjkIS4VXGlHxsu68no%2Bi8gu6gUoZZ%2FMKKsTmPmmNd4RJe18zPO3mCCG8KgCmjGrUftguE%3D&wprid=1796306721688465-1379218292501817900-c4qnk3qbgn44glnr-BAL&src_pof=972",
+      "imageSize": "997x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000095",
+      "title": "Маслины без косточки с травами и специями 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000095.webp",
+      "imageSource": "https://avatars.mds.yandex.net/get-mpic/1571888/2a000001945017d174e49aae73d5f781d9d9/orig",
+      "imagePage": "https://market.yandex.ru/card/masliny-le-bonta-del-casale-bk-s-travami-i-spetsiyami-314ml/103107689842/reviews?utm_source_service=img&icookie=vRWbTiEywuGP0vtFHKTc8iyrIFOC9rQKlQifBJANptmdedNgHg%2FQVxwanbqhCPQbvQLLgKDqy%2Ba7f%2FJqfdo4hMaxEWo%3D&wprid=1796306717736522-2221846125375958319-luiusgzc3okh5uj6-BAL&src_pof=972",
+      "imageSize": "800x800",
+      "photoBefore": "lowres"
+    },
+    {
       "id": "nf-00000096",
       "title": "Оливки зеленые сладкие 314 мл. (Le Bonta Del Casale)",
       "category": "olives",
@@ -217,6 +481,114 @@
       "imageSource": "https://www.dispacconserve.com/public/uploads/capperi-all-aceto_1542127639.jpg",
       "imagePage": "https://www.dispacconserve.com/capperi-all-aceto",
       "imageSize": "1200x719",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000098",
+      "title": "Вяленные помидоры по-апулийски 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000098.webp",
+      "imageSource": "https://imgproxy.kuper.ru/imgproxy/size-680-680/czM6Ly9zYi1vYnMtcHJvZC1jb250ZW50LWltYWdlczAxL3Byb2R1Y3RzLzM2NTQxOTE1L29yaWdpbmFsLzEvMjAyNC0wOS0yNiUyMDA5JTNBMjMlM0E0MC4yODk4NzIlMkIwMCUzQTAwLzM2NTQxOTE1XzEuanBn",
+      "imagePage": "https://kuper.ru/products/36541915-pomidory-vyalenye-le-bonta-del-casale-po-apuliyski-314-ml-f31ede4",
+      "imageSize": "680x680",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000099",
+      "title": "Полувяленные помидорчики черри 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000099.webp",
+      "imageSource": "https://basket-24.wbbasket.ru/vol4144/part414450/414450075/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/414450075/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000100",
+      "title": "Артишоки на гриле 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000100.webp",
+      "imageSource": "https://basket-24.wbbasket.ru/vol4144/part414450/414450073/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/414450073/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000101",
+      "title": "Сердцевины артишоков по-деревенски 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000101.webp",
+      "imageSource": "https://vkusmalina.ru/upload/iblock/a60/n6z57hfw84t30v3hef42nu9mf78owtpp.jpg",
+      "imagePage": "https://vkusmalina.ru/catalog/konservatsiya_ovoshchnaya/263634/",
+      "imageSize": "760x800",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000102",
+      "title": "Лук сладкий маринованный «Бореттане» в бальзамическом уксусе 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000102.webp",
+      "imageSource": "https://tuttofoods.ru/upload/iblock/12b/12ba10247a6a25111bc924d766fdd211.jpg",
+      "imagePage": "https://tuttofoods.ru/catalog/konservatsiya/ovoshchnaya_konservatsiya2/luk_sorta_borettana_v_balzamicheskom_uksuse_iz_modeny_igp_280_g/",
+      "imageSize": "994x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000103",
+      "title": "Лук сладкий маринованный «Бореттане» гриль со специями в масле 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000103.webp",
+      "imageSource": "https://basket-24.wbbasket.ru/vol4144/part414450/414450078/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/414450078/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000104",
+      "title": "Перец красный острый в масле 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000104.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big1/hlr-system/464/874/379/915/123/8/600004588433b0.jpeg",
+      "imagePage": "https://megamarket.ru/catalog/details/perchiki-le-bonta-del-casale-ostrye-s-olivkami-i-travami-v-masle-280g-600004588433_13636/",
+      "imageSize": "955x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000105",
+      "title": "Перчики пикантные с начинкой из мягкого сыра 314 мл. (Le Bonta Del Casale)",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000105.webp",
+      "imageSource": "https://basket-24.wbbasket.ru/vol4144/part414450/414450055/images/big/1.webp",
+      "imagePage": "https://www.wildberries.ru/catalog/414450055/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000109",
+      "title": "Сыр твёрдый 6 мес вакуум 150 гр",
+      "category": "cheese",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000109.webp",
+      "imageSource": "https://www.salkovo.ru/upload/iblock/9ad/gjlf52bj5bdilahkjblo8o0epjx0atk2/kraftovyy-tvyerdyy-syr.jpg",
+      "imagePage": "https://www.salkovo.ru/shop/vyderzhannye_syry/kraftovyy_tvyerdyy_syr_srok_sozrevaniya_ot_6_mesyatsev_150_gr/",
+      "imageSize": "1400x1071",
       "photoBefore": "lowres"
     },
     {
@@ -301,6 +673,18 @@
       "imageSource": "https://salkovo.ru/upload/iblock/26f/uus7s78vu2sw4logla1r1p2yb8t0ctsm/IMG_9373_web_квадрат.jpg",
       "imagePage": "https://salkovo.ru/shop/vyderzhannye_syry/",
       "imageSize": "1200x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000117",
+      "title": "Рийет из утки классический 180 г. (Сальково)",
+      "category": "snacks",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000117.webp",
+      "imageSource": "https://main-cdn.sbermegamarket.ru/big2/hlr-system/885/504/248/232/341/600013191656b0.jpg",
+      "imagePage": "https://megamarket.ru/catalog/details/riyet-fermerskoe-hozyaystvo-salkovo-iz-utki-klassicheskiy-180-g-600013191656_190229/",
+      "imageSize": "1400x933",
       "photoBefore": "lowres"
     },
     {
@@ -772,6 +1156,18 @@
       "photoBefore": "lowres"
     },
     {
+      "id": "nf-00000192",
+      "title": "Манго сушеное 50 г Tasty Story (соломка) Россия",
+      "category": "sweets",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000192.webp",
+      "imageSource": "https://xn--80ahyhlf4e.xn--p1ai/image/cache/catalog/nf-00001342-1600x2080.png",
+      "imagePage": "https://xn--80ahyhlf4e.xn--p1ai/gastronomiya/mango-sushenoye-solomka-50-gr/",
+      "imageSize": "1077x1400",
+      "photoBefore": "lowres"
+    },
+    {
       "id": "nf-00000193",
       "title": "Хурма вяленая 30 г Tasty Story Россия",
       "category": "sweets",
@@ -1108,6 +1504,18 @@
       "photoBefore": "lowres"
     },
     {
+      "id": "nf-00000225",
+      "title": "Оливки GORDAL FREE, -30% соли, с/к, Bernal, 436 г",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000225.webp",
+      "imageSource": "https://bahetle-sib.ru/storage/goods/257555_BE8qt.jpg",
+      "imagePage": "https://bahetle-sib.ru/goods/olivki-bernal-gordal-zelenye-s-kostochkoy-st-b-436g--257555",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
       "id": "nf-00000226",
       "title": "Оливки ARAGON, Bernal, вяленые, с/к, стекло, 180 г",
       "category": "olives",
@@ -1116,6 +1524,18 @@
       "imageFile": "img/nf-00000226.webp",
       "imageSource": "https://www.aceitunasbernal.com/img/producto/Aragon-Envase-01.jpg",
       "imagePage": "https://www.aceitunasbernal.com/ficha/especialidades/aceitunas-negras-aragon?id=61",
+      "imageSize": "800x800",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000227",
+      "title": "Оливки MANZANILLA, Bernal, Б/К, в анчоусном рассоле, стекло, 300 г",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000227.webp",
+      "imageSource": "https://www.aceitunasbernal.com/img/producto/Manzanilla-sin-Hueso-Envase-02.jpg",
+      "imagePage": "https://www.aceitunasbernal.com/ficha/aceitunas/manzanilla-sin-hueso?id=3",
       "imageSize": "800x800",
       "photoBefore": "lowres"
     },
@@ -1141,6 +1561,18 @@
       "imageSource": "https://xn--80adkoyhrfb1d.xn--p1ai/sites/default/files/2025-05/TomatSliva.jpg",
       "imagePage": "https://xn--80adkoyhrfb1d.xn--p1ai/catalog/primi-piatti/vyalenye-tomaty-s-vyalenoy-slivoy",
       "imageSize": "1080x1186",
+      "photoBefore": "none"
+    },
+    {
+      "id": "nf-00000235",
+      "title": "Вяленые томаты с чесноком и базиликом ПРИМИ ПИАТТИ 180 гр",
+      "category": "olives",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000235.webp",
+      "imageSource": "https://cdn.insales-shop.ru/images/products/1/5413/998429989/Primi_Piatti_%D0%92%D1%8F%D0%BB%D0%B5%D0%BD%D1%8B%D0%B5__%D1%82%D0%BE%D0%BC%D0%B0%D1%82%D1%8B_%D1%81_%D1%87%D0%B5%D1%81%D0%BD%D0%BE%D0%BA%D0%BE%D0%BC_%D0%B8_%D0%B1%D0%B0%D0%B7%D0%B8%D0%BB%D0%B8%D0%BA%D0%BE%D0%BC_1.jpg",
+      "imagePage": "https://cezoni.com/collection/all/product/primi-piatti-tomaty-vyalenye-s-bazilikom-i-chesnokom-180-g",
+      "imageSize": "1200x1200",
       "photoBefore": "none"
     },
     {
@@ -1189,6 +1621,18 @@
       "imageSource": "https://elalmendro.com/wp-content/uploads/2025/07/Turron-Duro-250g_960x900px.png",
       "imagePage": "https://elalmendro.com/tienda/turron-tradicional/turron-duro-250-g/",
       "imageSize": "960x900",
+      "photoBefore": "none"
+    },
+    {
+      "id": "nf-00000240",
+      "title": "Туррон миндаль/апельсин Эл Алмендро 75 гр",
+      "category": "sweets",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000240.webp",
+      "imageSource": "https://ir.ozone.ru/s3/multimedia-j/6725389411.jpg",
+      "imagePage": "https://www.ozon.ru/product/1128376735/",
+      "imageSize": "693x1400",
       "photoBefore": "none"
     },
     {
@@ -1245,10 +1689,10 @@
       "category": "snacks",
       "descriptionAdded": true,
       "descriptionSource": "https://www.panealba.it/index.php/griss-dor-olio-di-oliva/",
-      "imageFile": null,
-      "imageSource": null,
-      "imagePage": null,
-      "imageSize": null,
+      "imageFile": "img/nf-00000243.webp",
+      "imageSource": "https://ir.ozone.ru/s3/multimedia-e/6615551030.jpg",
+      "imagePage": "https://www.ozon.ru/product/hlebnye-palochki-panealba-gris-d-or-s-olivkovym-maslom-100g-italiya-152645635/",
+      "imageSize": "1300x1300",
       "photoBefore": "none"
     },
     {
@@ -1257,11 +1701,143 @@
       "category": "snacks",
       "descriptionAdded": true,
       "descriptionSource": "https://www.panealba.it/index.php/griss-dor-rosmarino/",
-      "imageFile": null,
-      "imageSource": null,
-      "imagePage": null,
-      "imageSize": null,
+      "imageFile": "img/nf-00000244.webp",
+      "imageSource": "https://ir.ozone.ru/s3/multimedia-1-b/7709657915.jpg",
+      "imagePage": "https://ozon.by/product/grissini-panealba-griss-dor-al-rosmarino-100-g-italiya-2484425942/",
+      "imageSize": "900x1200",
       "photoBefore": "none"
+    },
+    {
+      "id": "nf-00000245",
+      "title": "Соль морская мельница 360 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000245.webp",
+      "imageSource": "https://grillroom.ru/upload/iblock/525/v442q6sa3gtnh92v4tti1orw2u7ss3br/IMG_9454.jpg",
+      "imagePage": "https://grillroom.ru/catalog/spetsii-i-sousy/sol-morskaya-cape-herb-spice-melnitsa-360gr/",
+      "imageSize": "1388x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000255",
+      "title": "Перец черный горошек мельница 185 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000255.webp",
+      "imageSource": "https://grillhousestore.ru/wa-data/public/shop/products/00/webp/78/17/1778/images/13101/13101.970.webp",
+      "imagePage": "https://grillhousestore.ru/capeherb-black-peppercorns/",
+      "imageSize": "970x970",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000256",
+      "title": "Смесь для гриля BBQ мельница 230 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000256.webp",
+      "imageSource": "https://www.superbabylon.ru/upload/iblock/3d4/btn77zc0b1z130ckgo11744vydlbbu22.jpg",
+      "imagePage": "https://www.superbabylon.ru/catalog/bakaleya/sousy_uksusy_pripravy_vostochnaya_kukhnya/sukhie_pripravy_supy_bulonnye_kubiki/priprava_spetsiya_smes_dlya_grilya_bbq_230g_melnitsa/",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000257",
+      "title": "Соль розовая гималайская мельница 390 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000257.webp",
+      "imageSource": "https://ir.ozone.ru/s3/multimedia-1-y/10859231986.jpg",
+      "imagePage": "https://www.ozon.ru/product/sol-gimalayskaya-rozovaya-cape-herb-spice-390g-4466711261/",
+      "imageSize": "600x800",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000258",
+      "title": "Приправа средиземноморские травы банка 100 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000258.webp",
+      "imageSource": "https://www.superbabylon.ru/upload/iblock/c3e/5rssrrd9jmd22xyq3l3iu88nuorxwb6o.jpg",
+      "imagePage": "https://www.superbabylon.ru/catalog/bakaleya/sousy_uksusy_pripravy_vostochnaya_kukhnya/sukhie_pripravy_supy_bulonnye_kubiki/priprava_spetsiya_sredizemnomorskie_travy_100g_banka/",
+      "imageSize": "1400x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000259",
+      "title": "Приправа стейк хаус банка 100 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000259.webp",
+      "imageSource": "https://avatars.mds.yandex.net/get-mpic/4465918/img_id2476797397656765562.jpeg/orig",
+      "imagePage": "https://market.yandex.ru/product--cape-herb-spice-priprava-steik-khaus/1741838540?sku=101694690218&showUid=16958954589884440026609008&utm_source_service=img&icookie=GtHXxD%2BFkGrl2D6SpzEjhnhNOol1xglherzvwt%2BpgegiEsiiwNtzh1019LYK2tDCGlaJxh0tzGW5PMUSx0fmhj3a8ck%3D&wprid=1796307379353861-11503100486521403095-udpimyzmiplvuucp-BAL&src_pof=972",
+      "imageSize": "763x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000260",
+      "title": "Приправа Каджунская банка 100 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000260.webp",
+      "imageSource": "https://avatars.mds.yandex.net/get-mpic/5326769/img_id7716457338415230566.jpeg/orig",
+      "imagePage": "https://market.yandex.ru/product--priprava-kadzhunskaia-100g-capeherb/1776079642?sku=101844965459&showUid=16961703279763608423409008&utm_source_service=img&icookie=VDpm%2B5xITr5V6NXnqzQDIDve12bbvHdIRaO6U0usUmJs1A9bj5Bg7Gk7jgYoaXNsTu42Xhc0DPjVi90OsYOap1EzGJ0%3D&wprid=1796307363719842-8943124742161408556-fscvcyajfx4gnmw6-BAL&src_pof=972",
+      "imageSize": "760x1400",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000261",
+      "title": "Приправа Карибский Джерк банка 100 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000261.webp",
+      "imageSource": "https://basket-10.wbbasket.ru/vol1401/part140171/140171210/images/big/1.webp",
+      "imagePage": "https://global.wildberries.ru/catalog/140171210/detail.aspx",
+      "imageSize": "900x1200",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000262",
+      "title": "Чили перец Пири-Пири банка 80 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000262.webp",
+      "imageSource": "https://grillhousestore.ru/wa-data/public/shop/products/00/webp/66/17/1766/images/13136/13136.970.webp",
+      "imagePage": "https://grillhousestore.ru/capeherb-chilli-piri-piri/",
+      "imageSize": "970x970",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000263",
+      "title": "Приправа Корейский Барбекю банка 100 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000263.webp",
+      "imageSource": "https://primemeat.ru/upload/iblock/75e/c5xzvftuq7q20yve1t4jh40wksg381h8/RUB_Korean_Style_BBQ_White.jpg",
+      "imagePage": "https://primemeat.ru/spetsii_i_sousy/spetsii/priprava-koreyskiy-barbekyu-cape-herb-100-g/",
+      "imageSize": "800x800",
+      "photoBefore": "lowres"
+    },
+    {
+      "id": "nf-00000264",
+      "title": "Приправа Аргентинский Гриль банка 100 гр",
+      "category": "spices",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000264.webp",
+      "imageSource": "https://grillroom.ru/upload/iblock/a78/wjo94e7f57fhytlntjt0ljciv3l906en/Aregentinian%20Style%20Grill%20White%20Angle%2030.jpg",
+      "imagePage": "https://grillroom.ru/catalog/spetsii-i-sousy/priprava-argentinskiy-gril-cape-herb-spice-banka-100gr/",
+      "imageSize": "578x964",
+      "photoBefore": "lowres"
     },
     {
       "id": "nf-00000277",
@@ -1333,6 +1909,18 @@
       "imageSource": "https://xn--80adkoyhrfb1d.xn--p1ai/sites/default/files/2025-05/GusKlykvaPP.jpg",
       "imagePage": "https://xn--80adkoyhrfb1d.xn--p1ai/catalog/primi-piatti/pashtet-iz-gusinoy-pecheni-s-vyalennoy-klyukvoy",
       "imageSize": "897x891",
+      "photoBefore": "none"
+    },
+    {
+      "id": "nf-00000294",
+      "title": "Мусс из куриной печени 170 гр",
+      "category": "snacks",
+      "descriptionAdded": false,
+      "descriptionSource": null,
+      "imageFile": "img/nf-00000294.webp",
+      "imageSource": "https://www.salkovo.ru/upload/iblock/e3f/s8uag7fwi8xqj5vq5cte23m1g1oh0hdz/muss-iz-kurinoy-pecheni.jpg",
+      "imagePage": "https://www.salkovo.ru/shop/kulinarnaya_produktsiya/muss_iz_kurinoy_pecheni/",
+      "imageSize": "745x755",
       "photoBefore": "none"
     }
   ]
