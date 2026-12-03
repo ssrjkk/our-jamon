@@ -6,6 +6,10 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 const rows = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'price-0711.rows.json'), 'utf8'));
+// Описания и фото, которых нет в прайсе: официальные сайты производителей.
+// Провенанс по каждой позиции — docs/product-sources.json.
+const OFFICIAL_DESCRIPTIONS = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'official-descriptions.json'), 'utf8'));
+const OFFICIAL_SITE_PHOTOS = new Set(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'official-site-photos.json'), 'utf8')));
 
 const CATEGORY_BY_PRICE = {
   'Хамон в кусках (весовой)': 'piece',
@@ -131,7 +135,8 @@ const KREOLA_PHOTO = {
 };
 
 // В прайсе у сыра 24 мес. фото 36 мес., у оливок без косточки — CON HUESO.
-const REJECTED_PRICE_PHOTOS = new Set(['НФ-00000112', 'НФ-00000228']);
+// У НФ-00000112 фото теперь официальное (не из прайса), поэтому код не отклоняется.
+const REJECTED_PRICE_PHOTOS = new Set(['НФ-00000228']);
 
 const items = rows.map((row) => {
   const category = row.group === 'Сладкие дополнения' && KREOLA_CODES.has(row.code) ? 'chocolate' : CATEGORY_BY_PRICE[row.group];
@@ -148,9 +153,9 @@ const items = rows.map((row) => {
     code: row.code ?? '',
     category,
     title,
-    description: typography(row.note ?? ''),
+    description: typography(OFFICIAL_DESCRIPTIONS[row.code] ?? row.note ?? ''),
     price,
-    image: KREOLA_PHOTO[row.code] ? `brand/${KREOLA_PHOTO[row.code]}.webp` : row.media && !REJECTED_PRICE_PHOTOS.has(row.code) ? `img/${id}.webp` : null,
+    image: KREOLA_PHOTO[row.code] ? `brand/${KREOLA_PHOTO[row.code]}.webp` : (row.media || OFFICIAL_SITE_PHOTOS.has(row.code)) && !REJECTED_PRICE_PHOTOS.has(row.code) ? `img/${id}.webp` : null,
   };
 });
 
