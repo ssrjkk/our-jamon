@@ -3,7 +3,7 @@ name: Pages (демо-витрина)
 # build-pages-artifact.mjs кладёт в артефакт обе витрины: старую в корень сайта
 # и новую рядом, по адресу /site-v2/. Публикация по-прежнему идёт только с main
 # после зелёных CI и CodeQL — отдельного триггера для site-v2 не нужно.
-# Публикуем только тот commit main, для который CI и CodeQL уже завершились успешно.
+# Публикуем только тот commit main, для которого CI и CodeQL уже завершились успешно.
 # Ручной workflow_dispatch намеренно отсутствует: он позволял обойти обязательные гейты.
 on:
   workflow_run:
@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
       - name: Require green CodeQL
@@ -56,7 +56,7 @@ jobs:
               exit 1
             fi
           done
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - run: node shop/scripts/build-pages-artifact.mjs
@@ -71,7 +71,7 @@ jobs:
             echo "в /site-v2/ артефакта попали служебные файлы" >&2
             exit 1
           fi
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: demo-dist
 
@@ -86,4 +86,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

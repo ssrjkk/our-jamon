@@ -130,10 +130,20 @@ test('опубликованные страницы побайтово равн�
 // Демо содержит неподтверждённые цены и тестовую оплату: индексировать его нельзя, пока
 // не заработал боевой магазин. Проверяется ровно то, что отдаёт Pages.
 test('демо закрыто от индексации в опубликованном виде', () => {
-  for (const page of ['index.html', '404.html']) {
+  for (const page of ['index.html', '404.html', 'site-v2/index.html']) {
     assert.match(read(page), /<meta name="robots" content="noindex">/, `${page}: в артефакте нет noindex`);
   }
   assert.match(read('404.html'), /<base href="\/our-jamon\/">/, 'вложенный 404 не должен ломать относительные ассеты');
+  // Второй витрине соцпревью нужно абсолютным адресом: под /site-v2/ относительный
+  // og:image мессенджеры трактуют от корня домена и показывают пустую карточку.
+  const v2 = read('site-v2/index.html');
+  assert.match(v2, /<link rel="canonical" href="https:\/\/ssrjkk\.github\.io\/our-jamon\/site-v2\/">/,
+    'site-v2: canonical не указывает на собственную страницу');
+  assert.match(v2, /<meta property="og:image" content="https:\/\/ssrjkk\.github\.io\/our-jamon\/site-v2\/assets\/brand\/og-card\.jpg">/,
+    'site-v2: og:image не абсолютный или смотрит не на og-карточку');
+  assert.match(v2, /<meta property="og:image:width" content="1200">[\s\S]{0,200}<meta property="og:image:height" content="630">/,
+    'site-v2: у og:image нет честных 1200×630');
+  assert.match(v2, /<meta name="twitter:card" content="summary_large_image">/, 'site-v2: нет twitter-карточки');
   const rules = read('robots.txt').split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
   assert.ok(rules.includes('Disallow: /'), `robots.txt в артефакте не закрывает витрину: ${rules.join(' | ')}`);
 });

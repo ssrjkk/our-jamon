@@ -13,8 +13,9 @@ Russian documentation is in [README.ru.md](README.ru.md).
 
 ![Our Jamon](docs/screenshots/home.jpg)
 
-The published site is a demo. Ordering is simulated; email, payment and 1C are not
-connected to live credentials.
+The root page is a demo: ordering is simulated and email, payment and 1C are not
+connected to live credentials. The second surface at `/site-v2/` hands the assembled
+order to the shop's Telegram chat; it does not take payment either.
 
 ## Surfaces
 
