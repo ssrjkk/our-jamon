@@ -4,17 +4,14 @@
 
 Хамонная лавка при Сытном рынке, Санкт-Петербург. Репозиторий держит две витрины с одними данными и одним дизайн-системным контрактом: статическое демо для согласования и Next.js-приложение для боевого запуска. Это не два конкурирующих магазина и не черновик под переписывание.
 
-**Сайт:** https://ssrjkk.github.io/our-jamon/
+**Сайт:** https://ssrjkk.github.io/our-jamon/site-v2/
 
 ## Скриншоты
 
-Сняты с опубликованного сайта в настоящем браузере (Chrome, 1440×900 и 390×844). Снимки новой витрины `site-v2` — в [docs/screenshots/README.md](docs/screenshots/README.md).
-
-| Главная | Разделы |
-| --- | --- |
-| <img src="docs/screenshots/home.jpg" width="420" alt="Наш Хамон — главная страница"> | <img src="docs/screenshots/content.jpg" width="420" alt="Наш Хамон — разделы сайта"> |
-
-<p align="center"><img src="docs/screenshots/mobile.jpg" width="320" alt="Наш Хамон — мобильная версия"></p>
+| | Десктоп · 1440 × 1000 | iPhone · 390 × 844 |
+| --- | --- | --- |
+| Главная | ![Главная, Десктоп](docs/screenshots/site-v2-home-1440.png) | <img src="docs/screenshots/site-v2-home-390.png" width="195" alt="Главная, iPhone"> |
+| Каталог | ![Каталог, Десктоп](docs/screenshots/site-v2-catalog-1440.png) | <img src="docs/screenshots/site-v2-catalog-390.png" width="195" alt="Каталог, iPhone"> |
 
 ## What this is
 
