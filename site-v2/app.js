@@ -1081,7 +1081,10 @@
     updateBadge(animate);
     renderCart();
     if (state.miniOpen) renderMini();
-    if (routeName === 'checkout') renderCheckout();
+    if (routeName === 'checkout') {
+      clearCheckoutResult();
+      renderCheckout();
+    }
   };
 
   const addToCart = (productId, options = {}) => {
@@ -1362,12 +1365,16 @@
     if (el.summaryPayment) el.summaryPayment.textContent = paymentText(selectedPayment());
   };
 
-  const resetCheckoutFeedback = () => {
-    clearErrors();
-    if (!el.checkoutStatus) return;
+  const clearCheckoutResult = () => {
     el.checkoutStatus.textContent = '';
     el.checkoutStatus.classList.remove('is-error');
     el.tgFallback.hidden = true;
+    el.tgFallback.removeAttribute('href');
+  };
+
+  const resetCheckoutFeedback = () => {
+    clearErrors();
+    clearCheckoutResult();
   };
 
   const collectOrder = () => {
@@ -1604,6 +1611,7 @@
     const restore = backNavigation && scrollMemory.has(nextKey) ? scrollMemory.get(nextKey) : null;
     backNavigation = false;
 
+    closeCart();
     if (el.quickDialog?.open) closeQuick();
 
     const finalize = (kitScrolled) => {
@@ -2132,7 +2140,10 @@
   });
 
   el.orderForm.addEventListener('input', (event) => {
-    if (event.target.name) setFieldError(event.target.name, '');
+    if (event.target.name) {
+      clearCheckoutResult();
+      setFieldError(event.target.name, '');
+    }
   });
 
   el.orderForm.addEventListener('submit', handleSubmit);
