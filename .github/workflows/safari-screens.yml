@@ -1,0 +1,36 @@
+name: Verify Safari screens
+on:
+  push:
+    branches: [qa/safari-screen-verification]
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: xcode-27
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runtime: '27-0', shard: 0, count: 3}
+          - {runtime: '27-0', shard: 1, count: 3}
+          - {runtime: '27-0', shard: 2, count: 3}
+          - {runtime: '27-1', shard: 0, count: 1}
+          - {runtime: '27-2', shard: 0, count: 3}
+          - {runtime: '27-2', shard: 1, count: 3}
+          - {runtime: '27-2', shard: 2, count: 3}
+          - {runtime: '27-2-iPhone19-4', shard: 0, count: 1}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          command -v tesseract || HOMEBREW_NO_AUTO_UPDATE=1 brew install tesseract
+          mkdir -p /tmp/safari-ocr
+          curl --retry 3 -fLsS https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/rus.traineddata -o /tmp/safari-ocr/rus.traineddata
+          python3 -u qa/screens.py "${{ matrix.runtime }}" "${{ matrix.shard }}" "${{ matrix.count }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.runtime }}-${{ matrix.shard }}
+          path: evidence/
