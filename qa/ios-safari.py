@@ -79,10 +79,8 @@ def check_device(device, runtime):
 runtime_id = "com.apple.CoreSimulator.SimRuntime.iOS-" + sys.argv[1]
 available = json.loads(sim("list","devices","available","-j"))["devices"]
 print("Installed runtimes",list(available))
-selected = json.loads(os.environ["MODELS"])
-devices = [d for d in available.get(runtime_id, []) if d["name"] in selected]
-if {d["name"] for d in devices} != set(selected):
-    sys.exit("Missing requested model: "+str(selected))
+devices = sorted(available.get(runtime_id, []), key=lambda d: d["name"])
+devices = devices[int(os.environ["SHARD"])::int(os.environ["SHARDS"])]
 if not devices: sys.exit("Missing runtime "+runtime_id)
 process = subprocess.Popen(["safaridriver","-p","4444"])
 failed = []
