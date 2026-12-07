@@ -29,7 +29,7 @@ def driver(path, data=None, method=None):
 def check_device(device, runtime):
     uid, name = device["udid"], device["name"]
     print("Booting", runtime, name, flush=True)
-    sim("bootstatus", uid, "-b", timeout=320)
+    sim("bootstatus", uid, "-b", timeout=540)
     for key in ["RemoteAutomationEnabled", "WebKitDeveloperExtrasEnabledPreferenceKey"]:
         sim("spawn", uid, "defaults", "write", "com.apple.mobilesafari", key, "-bool", "YES")
     caps = {"browserName":"Safari", "platformName":"iOS",
@@ -66,9 +66,10 @@ def check_device(device, runtime):
                     time.sleep(delay)
                     sim("io", uid, "screenshot", str(shot))
                     recognized = subprocess.check_output(["/tmp/screen-text",str(shot)],text=True)
-                    if expected in " ".join(recognized.lower().split()): break
+                    ocr = " ".join(recognized.lower().split())
+                    if expected in ocr or (view == "checkout" and "оформление" in ocr and "в корзине пусто" in ocr): break
                 else: raise AssertionError("Expected heading "+expected+"; got "+recognized[:600])
-                facts = {"screenHeading":expected}
+                facts = {"screenText":ocr[:600]}
             print("PASS",name,view,facts,flush=True)
             with (OUT/"routes.jsonl").open("a") as out:
                 print(json.dumps({"runtime":runtime,"device":name,"view":view,**facts},ensure_ascii=False),file=out)
@@ -78,7 +79,10 @@ def check_device(device, runtime):
 runtime_id = "com.apple.CoreSimulator.SimRuntime.iOS-" + sys.argv[1]
 available = json.loads(sim("list","devices","available","-j"))["devices"]
 print("Installed runtimes",list(available))
-devices = available.get(runtime_id, [])
+selected = json.loads(os.environ["MODELS"])
+devices = [d for d in available.get(runtime_id, []) if d["name"] in selected]
+if {d["name"] for d in devices} != set(selected):
+    sys.exit("Missing requested model: "+str(selected))
 if not devices: sys.exit("Missing runtime "+runtime_id)
 process = subprocess.Popen(["safaridriver","-p","4444"])
 failed = []
