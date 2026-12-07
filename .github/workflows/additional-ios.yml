@@ -1,0 +1,39 @@
+name: Additional Safari releases
+on:
+  push:
+    branches: [qa/additional-ios-safari]
+permissions:
+  contents: read
+jobs:
+  safari:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {host: macos-15, runtime: '15.2'}
+          - {host: macos-15, runtime: '15.5'}
+          - {host: macos-15, runtime: '16.4'}
+          - {host: macos-15, runtime: '17.5'}
+          - {host: macos-15, runtime: '18.0'}
+          - {host: macos-26, runtime: '27.0'}
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -eu
+          VERSION="${{ matrix.runtime }}"
+          if [[ "$VERSION" != 27.* ]]; then sudo xcode-select -s /Applications/Xcode_16.4.app; fi
+          xcodebuild -version
+          xcodebuild -downloadPlatform iOS -buildVersion "$VERSION"
+          xcrun simctl list runtimes
+          sudo safaridriver --enable
+          swiftc qa/screen-text.swift -o /tmp/screen-text
+          python3 -u qa/ios-safari.py "${VERSION//./-}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-${{ matrix.runtime }}
+          path: evidence/
