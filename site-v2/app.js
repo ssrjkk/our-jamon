@@ -825,6 +825,7 @@
   /* ---------- Корзина ---------- */
 
   const normalizeLine = (line) => {
+    if (!line || typeof line.id !== 'string') return null;
     const product = byId.get(line.id);
     if (!product) return null;
     const kind = line.kind ?? product.kind;
