@@ -49,7 +49,6 @@
   --head-row: 60px;
   --safe-top: env(safe-area-inset-top, 0px);
   --head: calc(var(--head-row) + var(--safe-top));
-  --catalog-top: var(--head);
   --font: 'Geologica', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --dur-fast: 140ms;
   --dur-base: 280ms;
@@ -145,7 +144,7 @@ main:focus { outline: none; }
   transition: background-color var(--dur-base) var(--ease-settle), border-color var(--dur-base) var(--ease-settle), backdrop-filter var(--dur-base) var(--ease-settle), transform var(--dur-base) var(--ease-settle);
   border-bottom: 1px solid transparent;
 }
-body.header-hidden { --catalog-top: var(--safe-top); }
+.header-hidden .catalog-bar { transform: translateY(calc(0px - var(--head-row))); }
 .header-hidden .head { transform: translateY(-100%); }
 .head.is-compact {
   background: rgba(11, 10, 9, .9);
@@ -805,8 +804,8 @@ body.header-hidden { --catalog-top: var(--safe-top); }
 
 .catalog-bar {
   position: sticky;
-  top: var(--catalog-top);
-  transition: top var(--dur-base) var(--ease-settle);
+  top: var(--head);
+  transition: transform var(--dur-base) var(--ease-settle);
   z-index: 30;
   padding: 12px max(var(--pad), calc((100vw - var(--max)) / 2 + var(--pad))) 10px;
   background: var(--bg);
@@ -2349,7 +2348,8 @@ main { view-transition-name: page; }
   .reveal-ready [data-reveal] { opacity: 1; transform: none; }
   .scenario img,
   .card-media img,
-  .head { transition: none; }
+  .head,
+  .catalog-bar { transition: none; }
   .card:hover,
   .bento-cell:hover { transform: none; }
   .fly { display: none; }
