@@ -44,9 +44,12 @@
   --r-lg: 24px;
   --r-md: 16px;
   --r-sm: 10px;
-  --pad: clamp(18px, 5vw, 56px);
+  --pad: max(clamp(18px, 5vw, 56px), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --max: 1280px;
-  --head: 60px;
+  --head-row: 60px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --head: calc(var(--head-row) + var(--safe-top));
+  --catalog-top: var(--head);
   --font: 'Geologica', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --dur-fast: 140ms;
   --dur-base: 280ms;
@@ -60,6 +63,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 [hidden] { display: none !important; }
+.quick:not([open]), .cart:not([open]) { display: none; }
 
 html {
   background: var(--bg);
@@ -136,11 +140,13 @@ main:focus { outline: none; }
   height: var(--head);
   display: flex;
   align-items: center;
+  padding-top: var(--safe-top);
   padding-inline: var(--pad);
   transition: background-color var(--dur-base) var(--ease-settle), border-color var(--dur-base) var(--ease-settle), backdrop-filter var(--dur-base) var(--ease-settle), transform var(--dur-base) var(--ease-settle);
   border-bottom: 1px solid transparent;
 }
-.head.is-hidden { transform: translateY(-100%); }
+body.header-hidden { --catalog-top: var(--safe-top); }
+.header-hidden .head { transform: translateY(-100%); }
 .head.is-compact {
   background: rgba(11, 10, 9, .9);
   border-bottom-color: var(--line-soft);
@@ -217,6 +223,10 @@ main:focus { outline: none; }
   top: var(--head);
   inset-inline: 0;
   z-index: 39;
+  max-height: calc(100vh - var(--head));
+  max-height: calc(100dvh - var(--head));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: 2px;
   padding: 10px var(--pad) calc(16px + env(safe-area-inset-bottom));
@@ -795,7 +805,8 @@ main:focus { outline: none; }
 
 .catalog-bar {
   position: sticky;
-  top: var(--head);
+  top: var(--catalog-top);
+  transition: top var(--dur-base) var(--ease-settle);
   z-index: 30;
   padding: 12px max(var(--pad), calc((100vw - var(--max)) / 2 + var(--pad))) 10px;
   background: var(--bg);
@@ -2356,7 +2367,7 @@ main { view-transition-name: page; }
 }
 
 @media (min-width: 880px) {
-  :root { --head: 68px; }
+  :root { --head-row: 68px; }
   .menu-btn, .mobile-nav { display: none !important; }
   .head-actions { margin-left: 0; }
   .head-nav {
@@ -2401,7 +2412,6 @@ main { view-transition-name: page; }
   .scenario-body { padding: 24px; }
 
   .page-head { padding-top: calc(var(--head) + 66px); }
-  .catalog-bar { top: var(--head); }
   .chips { flex-wrap: wrap; overflow: visible; }
   .kit {
     grid-template-columns: 1.6fr .9fr;

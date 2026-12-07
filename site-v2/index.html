@@ -44,7 +44,7 @@
         <a href="#shop" data-nav="shop">Лавка</a>
       </nav>
       <div class="head-actions">
-        <button class="cart-btn" type="button" data-open-cart aria-label="Корзина, 0 позиций" aria-haspopup="dialog" aria-controls="mini-cart" aria-expanded="false">
+        <button class="cart-btn" type="button" data-open-cart aria-label="Корзина, 0 позиций" aria-haspopup="dialog" aria-controls="cart" aria-expanded="false">
           <svg class="cart-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 7h16l-1.4 12.2a1.6 1.6 0 0 1-1.6 1.4H7a1.6 1.6 0 0 1-1.6-1.4L4 7Z"/>
             <path d="M8.5 7V5.8a3.5 3.5 0 0 1 7 0V7"/>
@@ -397,7 +397,7 @@
     <div class="quick-body" data-quick-body></div>
   </dialog>
 
-  <dialog class="cart" data-cart aria-labelledby="cart-title">
+  <dialog class="cart" id="cart" data-cart aria-labelledby="cart-title">
     <div class="cart-head">
       <h2 id="cart-title">Корзина</h2>
       <button class="icon-btn" type="button" data-close aria-label="Закрыть корзину">
