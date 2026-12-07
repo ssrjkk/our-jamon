@@ -6,12 +6,16 @@ Two storefront surfaces for Nash Hamon with one catalog and one design contract:
 a static demo for review and a Next.js application for a live store. The full
 Russian documentation is in [README.ru.md](README.ru.md).
 
-**Site:** https://ssrjkk.github.io/our-jamon/  
+**Site:** https://ssrjkk.github.io/our-jamon/site-v2/
+
 **Source:** https://github.com/ssrjkk/our-jamon
 
-## Screenshot
+## Screenshots
 
-![Our Jamon](docs/screenshots/home.jpg)
+| | Desktop · 1440 × 1000 | iPhone · 390 × 844 |
+| --- | --- | --- |
+| Home | ![Home, Desktop](docs/screenshots/site-v2-home-1440.png) | <img src="docs/screenshots/site-v2-home-390.png" width="195" alt="Home, iPhone"> |
+| Catalog | ![Catalog, Desktop](docs/screenshots/site-v2-catalog-1440.png) | <img src="docs/screenshots/site-v2-catalog-390.png" width="195" alt="Catalog, iPhone"> |
 
 The root page is a demo: ordering is simulated and email, payment and 1C are not
 connected to live credentials. The second surface at `/site-v2/` hands the assembled
