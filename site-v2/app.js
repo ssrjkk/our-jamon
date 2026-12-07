@@ -909,6 +909,8 @@
       node.textContent = String(count);
     });
     document.querySelectorAll('[data-open-cart]').forEach((button) => {
+      button.setAttribute('aria-controls', desktopQuery.matches && count && !el.cart.open ? el.mini.id : el.cart.id);
+      button.setAttribute('aria-expanded', String(el.cart.open || state.miniOpen));
       button.setAttribute(
         'aria-label',
         `Корзина, ${count} ${plural(count, ['позиция', 'позиции', 'позиций'])}`,
@@ -1697,9 +1699,13 @@
     cartOpener = opener && opener !== document.body && !opener.closest('.mini')
       ? opener
       : el.cartButton;
+    if (typeof el.cart.showModal !== 'function') {
+      location.hash = '#/checkout';
+      return;
+    }
     renderCart();
-    updateBadge(false);
     el.cart.showModal();
+    updateBadge(false);
     lockScroll(true);
   };
 
@@ -1812,6 +1818,10 @@
     closeMini();
     if (el.cart.open) closeCart();
     setMenu(false);
+    if (typeof el.quickDialog.showModal !== 'function') {
+      location.hash = `#/p/${encodeURIComponent(id)}`;
+      return;
+    }
     quickProductId = id;
     quickQty = 1;
     quickOpener = opener || document.activeElement;
@@ -1862,6 +1872,7 @@
     setMenu(false);
   });
 
+  desktopQuery.addListener(() => updateBadge(false));
   window.addEventListener('resize', () => {
     if (window.innerWidth >= 880 && state.menuOpen) setMenu(false);
     if (!desktopQuery.matches && state.miniOpen) closeMini();
@@ -2142,11 +2153,11 @@
 
     const goingDown = y > lastScrollY + 6;
     const goingUp = y < lastScrollY - 6;
-    if (y > 260 && goingDown && !overlayOpen) el.head.classList.add('is-hidden');
-    else if (goingUp || y < 80 || overlayOpen) el.head.classList.remove('is-hidden');
+    if (y > 260 && goingDown && !overlayOpen) document.body.classList.add('header-hidden');
+    else if (goingUp || y < 80 || overlayOpen) document.body.classList.remove('header-hidden');
 
     if (state.miniOpen && goingDown) closeMini();
-    lastScrollY = y;
+    if (goingDown || goingUp || y < 80) lastScrollY = y;
 
     if (routeName === 'home' && !reducedMotion()) {
       const heroImg = document.querySelector('.hero-media img');
@@ -2162,6 +2173,7 @@
     requestAnimationFrame(updateScrollEffects);
   };
 
+  el.head.addEventListener('focusin', () => document.body.classList.remove('header-hidden'));
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('popstate', () => {
     backNavigation = true;
