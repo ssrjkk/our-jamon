@@ -1,0 +1,44 @@
+name: Safari simulator rechecks
+on:
+  push:
+    branches: [qa/ios-safari-rechecks]
+permissions:
+  contents: read
+jobs:
+  safari:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {"host": "macos-26", "runtime": "26-5", "group": 1, "models": "[\"iPhone 17\", \"iPad Pro 13-inch (M5)\"]"}
+          - {"host": "macos-15", "runtime": "26-1", "group": 1, "models": "[\"iPad mini (A17 Pro)\", \"iPad (10th generation)\"]"}
+          - {"host": "macos-15", "runtime": "18-6", "group": 1, "models": "[\"iPhone 16 Pro\", \"iPad (A16)\"]"}
+          - {"host": "macos-15", "runtime": "26-0", "group": 1, "models": "[\"iPhone 17 Pro\", \"iPhone 17 Pro Max\"]"}
+          - {"host": "macos-15", "runtime": "26-0", "group": 2, "models": "[\"iPhone Air\", \"iPhone 16 Plus\"]"}
+          - {"host": "macos-15", "runtime": "26-0", "group": 3, "models": "[\"iPad Air 13-inch (M2)\", \"iPad Air 13-inch (M3)\"]"}
+          - {"host": "macos-26", "runtime": "26-4", "group": 1, "models": "[\"iPhone 17 Pro\", \"iPhone 17e\"]"}
+          - {"host": "macos-26", "runtime": "26-4", "group": 2, "models": "[\"iPhone 17\", \"iPad Pro 11-inch (M5)\"]"}
+          - {"host": "macos-26", "runtime": "26-4", "group": 3, "models": "[\"iPad Air 13-inch (M4)\", \"iPad (A16)\"]"}
+          - {"host": "macos-15", "runtime": "18-0", "group": 1, "models": "[\"iPhone 16 Pro\", \"iPhone 16 Pro Max\"]"}
+    runs-on: ${{ matrix.host }}
+    env:
+      MODELS: ${{ matrix.models }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          if [[ "${{ matrix.runtime }}" = 18-0 ]]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+            xcrun simctl list runtimes
+            xcodebuild -downloadPlatform iOS -buildVersion 18.0
+          fi
+          sudo safaridriver --enable
+          swiftc qa/screen-text.swift -o /tmp/screen-text
+          python3 -u qa/ios-safari.py "${{ matrix.runtime }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-${{ matrix.runtime }}-${{ matrix.group }}
+          path: evidence/
