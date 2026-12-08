@@ -5,7 +5,7 @@ test('v2 сохраняет заказ с СБП один раз при поте
   await page.goto('/site-v2/index.html#/checkout?items=' + items);
   const form = page.locator('[data-order-form]');
   await form.getByLabel('Имя', { exact: true }).fill('Тест');
-  await form.getByLabel('Телефон').fill('+79000000000');
+  await form.getByLabel('Телефон', { exact: true }).fill('+79000000000');
   await form.locator('[name=bankMethod][value=sbp]').check();
   await form.locator('[name=consent]').check();
   const replies = [];
