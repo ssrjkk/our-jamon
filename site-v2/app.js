@@ -109,6 +109,52 @@ import { createBankCheckout } from './assets/checkout.js';
   const groupLimits = new Map();
   const desktopQuery = window.matchMedia('(min-width: 880px)');
 
+  // iOS < 15.4 не знает <dialog>: showModal/close/open эмулируются атрибутом,
+  // иначе корзина и быстрый просмотр падают с TypeError, а закрытые панели остаются в потоке.
+  if (typeof document.createElement('dialog').showModal !== 'function') {
+    document.documentElement.classList.add('legacy-modal');
+    for (const dlg of [el.cart, el.quickDialog]) {
+      if (!dlg) continue;
+      Object.defineProperties(dlg, {
+        open: {
+          get() { return this.hasAttribute('open'); },
+          set(value) {
+            if (value) this.showModal();
+            else this.close();
+          },
+          configurable: true,
+        },
+        showModal: {
+          value() {
+            this.setAttribute('open', '');
+            document.documentElement.classList.add('legacy-open');
+          },
+          configurable: true,
+          writable: true,
+        },
+        close: {
+          value() {
+            this.removeAttribute('open');
+            if (!document.querySelector('dialog[open]')) {
+              document.documentElement.classList.remove('legacy-open');
+            }
+            this.dispatchEvent(new Event('close'));
+          },
+          configurable: true,
+          writable: true,
+        },
+      });
+    }
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      document.querySelector('dialog[open]')?.close();
+    });
+    document.addEventListener('click', (event) => {
+      const open = document.querySelector('dialog[open]');
+      if (open && !open.contains(event.target)) open.close();
+    }, true);
+  }
+
   let routeName = 'home';
   let renderedProductId = null;
   let productQty = 1;

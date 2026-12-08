@@ -1376,7 +1376,16 @@ main:focus { outline: none; }
   text-transform: uppercase;
 }
 .shop-facts dd { font-size: 14px; font-weight: 500; text-align: right; }
-.shop-facts a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(214, 191, 158, .45); }
+.shop-facts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: -11px;
+  margin-bottom: -11px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(214, 191, 158, .45);
+}
 @media (hover: hover) {
   .shop-facts a:hover { color: var(--kraft); }
 }
@@ -1402,9 +1411,17 @@ main:focus { outline: none; }
   letter-spacing: .06em;
   text-transform: uppercase;
 }
-.crumbs a { color: var(--dim); text-decoration: none; }
+.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: -14px;
+  margin-bottom: -14px;
+  color: var(--dim);
+  text-decoration: none;
+}
 .crumbs [aria-current="page"] {
-  max-width: 44vw;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2083,6 +2100,39 @@ main:focus { outline: none; }
   background: rgba(0, 0, 0, .62);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
+}
+/* Резерв для iOS < 15.4: там нет <dialog>, showModal/close подставляет app.js. */
+.quick:not([open]),
+.cart:not([open]) { display: none; }
+html.legacy-open::after {
+  content: '';
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 55;
+  background: rgba(0, 0, 0, .62);
+}
+html.legacy-modal .quick[open] {
+  display: block;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 60;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  max-height: 90vh;
+}
+html.legacy-modal .cart[open] {
+  position: fixed;
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 60;
+  margin: 0;
+  max-height: 92vh;
 }
 .cart-head {
   display: flex;
