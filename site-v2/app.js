@@ -1685,7 +1685,7 @@
       open ? 'Закрыть меню' : 'Открыть меню',
     );
     el.mobileNav.hidden = !open;
-    document.body.classList.toggle('menu-open', open);
+    document.documentElement.classList.toggle('menu-open', open);
     if (open) {
       requestAnimationFrame(() => {
         el.mobileNav.querySelector('a, button')?.focus({ preventScroll: true });

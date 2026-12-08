@@ -219,22 +219,17 @@ main:focus { outline: none; }
 
 .mobile-nav {
   position: fixed;
-  top: var(--head);
-  inset-inline: 0;
+  inset: var(--head) 0 0;
   z-index: 39;
-  max-height: calc(100vh - var(--head));
-  max-height: calc(100dvh - var(--head));
   overflow-y: auto;
   overscroll-behavior: contain;
   display: grid;
+  align-content: start;
   gap: 2px;
   padding: 10px var(--pad) calc(16px + env(safe-area-inset-bottom));
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
-  box-shadow: 0 20px 34px rgba(0, 0, 0, .45);
 }
-.mobile-nav a,
-.mobile-nav button {
+.mobile-nav a {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -252,9 +247,18 @@ main:focus { outline: none; }
   text-decoration: none;
   cursor: pointer;
 }
-.mobile-nav a:last-child,
-.mobile-nav button:last-child { border-bottom: 0; }
+.mobile-nav a:last-child { border-bottom: 0; }
 .menu-open { overflow: hidden; }
+.menu-open .head {
+  background: var(--bg);
+  border-bottom-color: var(--line-soft);
+  transform: none;
+  transition: none;
+}
+.menu-open main,
+.menu-open .foot,
+.menu-open .toast,
+.menu-open .skip { visibility: hidden; }
 
 .cart-btn {
   display: inline-flex;
