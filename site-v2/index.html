@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-checkout-host="">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -194,7 +194,7 @@
       <div class="page-head page-head--checkout">
         <p class="kicker">Оформление</p>
         <h1 id="checkout-title">Последний шаг</h1>
-        <p class="lede">Без регистрации и онлайн-оплаты. Соберём заказ в Telegram: подтвердим вес, время и способ получения.</p>
+        <p class="lede" data-checkout-intro>Без регистрации. Передайте заказ лавке по электронной почте или в Telegram.</p>
       </div>
 
       <div class="checkout-empty" data-checkout-empty hidden>
@@ -253,8 +253,16 @@
               <input id="order-address" name="address" type="text" autocomplete="street-address" placeholder="Улица, дом, квартира" aria-describedby="err-address">
               <p class="field-error" id="err-address" data-error-for="address"></p>
             </div>
+            <div class="field" data-carrier-field hidden>
+              <label for="order-carrier">Служба доставки</label>
+              <select id="order-carrier" name="carrier"><option value="cdek">СДЭК</option><option value="yandex">Яндекс Доставка</option><option value="drivee">Drivee</option></select>
+            </div>
+            <div class="field" data-messenger-field hidden>
+              <label for="order-messenger">Как с вами связаться</label>
+              <select id="order-messenger" name="messenger"><option>SMS</option><option>Telegram</option><option>WhatsApp</option></select>
+            </div>
 
-            <div class="field">
+            <div class="field" data-comment-field>
               <label for="order-comment">Комментарий <span class="optional">необязательно</span></label>
               <textarea id="order-comment" name="comment" rows="3" placeholder="Нарезка, время, пожелания"></textarea>
             </div>
@@ -262,7 +270,7 @@
 
           <section class="checkout-block" aria-labelledby="order-payment-title">
             <h2 id="order-payment-title">Оплата</h2>
-            <fieldset class="method method--payment">
+            <fieldset class="method method--payment" data-contact-payment>
               <legend class="sr-only">Способ оплаты</legend>
               <label class="method-card">
                 <input type="radio" name="payment" value="on-delivery" checked>
@@ -278,6 +286,12 @@
                   <span>Обсудим в Telegram — без онлайн-оплаты</span>
                 </span>
               </label>
+            </fieldset>
+            <fieldset class="method method--payment" data-server-payment hidden>
+              <legend class="sr-only">Способ оплаты</legend>
+              <label class="method-card"><input type="radio" name="bankMethod" value="card" checked><span class="method-body"><strong>Онлайн через Т-Банк</strong><span>Карта и способы оплаты, доступные на странице банка</span></span></label>
+              <label class="method-card"><input type="radio" name="bankMethod" value="sbp"><span class="method-body"><strong>СБП</strong><span>По QR-коду или ссылке в приложение банка</span></span></label>
+              <label class="method-card" data-pay-pickup><input type="radio" name="bankMethod" value="pay_on_pickup"><span class="method-body"><strong>При самовывозе</strong></span></label>
             </fieldset>
 
             <div class="consent">
@@ -297,13 +311,14 @@
               <div><dt>Оплата</dt><dd data-summary-payment>при получении</dd></div>
             </dl>
             <p class="summary-note summary-note--weight" data-approx-note hidden>По весу и сумме напишем в Telegram.</p>
-            <p class="summary-note">Заказ попадёт в лавку, когда вы нажмёте Send в Telegram.</p>
+            <p class="summary-note" data-checkout-instruction>Проверьте состав и отправьте сообщение из выбранного приложения.</p>
             <button class="btn btn-solid summary-submit" type="submit">Отправить заказ в Telegram</button>
+            <button class="btn btn-ghost" type="submit" value="email" data-order-email>Отправить по почте</button>
             <button class="btn btn-ghost summary-copy" type="button" data-copy-order>Скопировать заказ</button>
             <a class="summary-phone" href="tel:+79068960099">Или позвонить: +7 (906) 896-00-99</a>
             <p class="checkout-status" role="status" aria-live="polite" data-checkout-status></p>
             <a class="tg-fallback" data-tg-fallback href="https://t.me/mvn_ge" target="_blank" rel="noopener" hidden>Открыть Telegram вручную</a>
-            <p class="summary-note">Номер заказа присвоим в лавке после подтверждения.</p>
+            <p class="summary-note" data-contact-number>Номер заказа присвоим в лавке после подтверждения.</p>
           </div>
         </aside>
       </form>
@@ -319,7 +334,7 @@
         <h2>Какие данные</h2>
         <p>Имя, телефон и адрес доставки. Только чтобы собрать заказ и передать его вам.</p>
         <h2>Что с ними</h2>
-        <p>Не используем для рассылок без согласия. Не передаём третьим лицам, кроме службы доставки, если вы выбрали доставку.</p>
+        <p>Лавка использует данные для сборки и учёта заказа. Для доставки передаём необходимые сведения выбранной службе, для онлайн-оплаты и чека — платёжному оператору.</p>
         <h2>Сколько храним</h2>
         <p>Столько, сколько нужно для заказа и отчётности. Дальше — удаляем по запросу.</p>
         <h2>Удаление и вопросы</h2>

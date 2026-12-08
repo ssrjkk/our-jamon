@@ -86,7 +86,14 @@ const add = (rel) => {
   }
   const dst = path.join(out, rel);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.copyFileSync(src, dst);
+  if (rel === path.join(SITE_V2, 'index.html') && process.env.V2_CHECKOUT_ORIGIN) {
+    const url = new URL(process.env.V2_CHECKOUT_ORIGIN);
+    if (url.protocol !== 'https:' || url.href !== url.origin + '/') throw new Error('V2_CHECKOUT_ORIGIN must be an HTTPS origin');
+    const html = fs.readFileSync(src, 'utf8');
+    fs.writeFileSync(dst, html.replace('data-checkout-host=""', `data-checkout-host="${url.origin}/"`));
+  } else {
+    fs.copyFileSync(src, dst);
+  }
   files.push({ path: rel.split(path.sep).join('/'), bytes: fs.statSync(dst).size });
 };
 
