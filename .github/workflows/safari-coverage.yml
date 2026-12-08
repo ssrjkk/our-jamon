@@ -1,0 +1,57 @@
+name: Safari runtime coverage
+on:
+  push:
+    branches: [qa/safari-runtime-coverage]
+permissions:
+  contents: read
+jobs:
+  safari:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {"host": "xcode-27", "runtime": "27-0", "group": 0, "count": 3}
+          - {"host": "xcode-27", "runtime": "27-0", "group": 1, "count": 3}
+          - {"host": "xcode-27", "runtime": "27-0", "group": 2, "count": 3}
+          - {"host": "xcode-27", "runtime": "27-1", "group": 0, "count": 1}
+          - {"host": "xcode-27", "runtime": "27-2", "group": 0, "count": 3}
+          - {"host": "xcode-27", "runtime": "27-2", "group": 1, "count": 3}
+          - {"host": "xcode-27", "runtime": "27-2", "group": 2, "count": 3}
+          - {"host": "macos-15", "runtime": "17-5", "group": 0, "count": 1}
+          - {"host": "macos-15", "runtime": "16-4", "group": 0, "count": 1}
+          - {"host": "macos-15", "runtime": "15-5", "group": 0, "count": 1}
+          - {"host": "macos-15", "runtime": "15-2", "group": 0, "count": 1}
+    runs-on: ${{ matrix.host }}
+    env:
+      SHARD: ${{ matrix.group }}
+      SHARDS: ${{ matrix.count }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          version="${{ matrix.runtime }}"
+          if [[ "$version" != 27-* ]]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+            xcrun simctl list runtimes
+            if [[ "$version" = 15-* ]]; then
+              case "$version" in
+                15-2) pkg=com.apple.pkg.iPhoneSimulatorSDK15_2-15.2.1.1643410298.dmg ;;
+                15-5) pkg=com.apple.pkg.iPhoneSimulatorSDK15_5-15.5.1.1653527639.dmg ;;
+              esac
+              curl --retry 2 -fLSs "https://devimages-cdn.apple.com/downloads/xcode/simulators/$pkg" -o /tmp/runtime.dmg
+              hdiutil attach -nobrowse -readonly -mountpoint /tmp/ios-sim /tmp/runtime.dmg
+              sudo installer -pkg /tmp/ios-sim/*.pkg -target /
+            else
+              xcodebuild -downloadPlatform iOS -buildVersion "${version//-/.}" || xcodebuild -downloadPlatform iOS -buildVersion "${version//-/.}"
+            fi
+          fi
+          sudo safaridriver --enable
+          swiftc qa/screen-text.swift -o /tmp/screen-text
+          python3 -u qa/ios-safari.py "${{ matrix.runtime }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-${{ matrix.runtime }}-${{ matrix.group }}
+          path: evidence/

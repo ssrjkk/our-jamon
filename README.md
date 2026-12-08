@@ -18,8 +18,9 @@ Russian documentation is in [README.ru.md](README.ru.md).
 | Catalog | ![Catalog, Desktop](docs/screenshots/site-v2-catalog-1440.png) | <img src="docs/screenshots/site-v2-catalog-390.png" width="195" alt="Catalog, iPhone"> |
 
 The root page is a demo: ordering is simulated and email, payment and 1C are not
-connected to live credentials. The second surface at `/site-v2/` hands the assembled
-order to the shop's Telegram chat; it does not take payment either.
+connected to live credentials. On Pages, v2 can prepare an order for email or Telegram.
+The server edition of v2 uses the order database, T-Bank and the 1C integration.
+See [the release guide](RELEASE.md) for the production connection.
 
 ## Surfaces
 

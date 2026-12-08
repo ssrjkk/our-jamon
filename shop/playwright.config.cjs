@@ -75,7 +75,7 @@ module.exports = defineConfig({
       // Проверяем релизный артефакт: next dev повторно компилирует страницы и на Windows
       // упирается в лимит виртуальной памяти ещё до первого браузерного теста.
       // Сборка получает тот же SHOP_URL, поэтому canonical проверяется на честном origin.
-      command: 'npm run build:standalone && node .next/standalone/server.js',
+      command: 'node scripts/stage-v2.mjs && npm run build:standalone && node .next/standalone/server.js',
       url: baseURL,
       reuseExistingServer: false,
       timeout: 180000,

@@ -60,6 +60,8 @@ jobs:
         with:
           node-version: "24"
       - run: node shop/scripts/build-pages-artifact.mjs
+        env:
+          V2_CHECKOUT_ORIGIN: ${{ vars.V2_CHECKOUT_ORIGIN }}
       - name: Verify site-v2 in Pages artifact
         run: |
           set -euo pipefail
