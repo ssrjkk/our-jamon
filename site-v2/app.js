@@ -1,3 +1,5 @@
+import { createBankCheckout } from './assets/checkout.js';
+
 (() => {
   'use strict';
 
@@ -857,6 +859,26 @@
   };
 
   let cart = loadCart();
+  const checkoutHost = document.documentElement.dataset.checkoutHost;
+  const bankMode = checkoutHost === 'self';
+  if (bankMode && location.hash.startsWith('#/checkout?items=')) {
+    const input = new URLSearchParams(location.hash.split('?')[1]).get('items');
+    try {
+      const rows = JSON.parse(input);
+      if (!Array.isArray(rows) || !rows.length || rows.length > data.products.length) throw new Error();
+      const imported = rows.map(([id, qty]) => {
+        const product = byId.get(id);
+        if (!product || product.kind === 'quote' || !Number.isInteger(qty) || qty < 1 || qty > 99) throw new Error();
+        return normalizeLine({ id, qty });
+      });
+      cart = imported;
+      try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* private browsing */ }
+    } catch {
+      location.replace('#/catalog');
+      return location.reload();
+    }
+    history.replaceState(null, '', '#/checkout');
+  }
 
   const cartCount = () => cart.reduce((sum, line) => sum + line.qty, 0);
   const cartHasWeight = () => cart.some((line) => line.kind === 'weight');
@@ -1019,7 +1041,17 @@
 
   const renderCheckoutLines = () => {
     el.checkoutLines.replaceChildren();
-    cart.forEach((line) => el.checkoutLines.append(makeLine(line)));
+    cart.forEach((line) => {
+      const row = makeLine(line);
+      if (bankMode && line.kind === 'weight') {
+        const label = make('label', 'field', 'Вес одной порции, г');
+        const input = document.createElement('input');
+        Object.assign(input, { type: 'number', min: '50', max: '2000', step: '1', value: '50', name: 'weight-' + line.id });
+        label.append(input);
+        row.append(label);
+      }
+      el.checkoutLines.append(row);
+    });
   };
 
   const updateCheckoutTotals = () => {
@@ -1350,14 +1382,20 @@
     el.orderForm.querySelector('input[name="method"]:checked')?.value ?? 'pickup';
 
   const selectedPayment = () =>
-    el.orderForm.querySelector('input[name="payment"]:checked')?.value ?? 'on-delivery';
+    el.orderForm.elements[bankMode ? 'bankMethod' : 'payment'].value;
 
   const paymentText = (value) =>
-    value === 'by-agreement' ? 'по согласованию в Telegram' : 'при получении';
+    ({card: 'Т-Банк', sbp: 'СБП', pay_on_pickup: 'при самовывозе', 'by-agreement': 'по согласованию', 'on-delivery': 'при получении'})[value];
 
   const syncMethod = () => {
     const delivery = selectedMethod() === 'delivery';
     el.addressField.hidden = !delivery;
+    if (bankMode) {
+      el.orderForm.querySelector('[data-carrier-field]').hidden = !delivery;
+      el.orderForm.querySelector('[data-pay-pickup]').hidden = delivery;
+      if (delivery && selectedPayment() === 'pay_on_pickup') el.orderForm.elements.bankMethod.value = 'card';
+      syncPayment();
+    }
     if (!delivery) setFieldError('address', '');
     if (el.summaryMethod) el.summaryMethod.textContent = delivery ? 'Доставка' : 'Самовывоз';
   };
@@ -1367,6 +1405,7 @@
   };
 
   const clearCheckoutResult = () => {
+    if (bankMode) bankCheckout.reset();
     el.checkoutStatus.textContent = '';
     el.checkoutStatus.classList.remove('is-error');
     el.tgFallback.hidden = true;
@@ -1461,7 +1500,8 @@
     event.preventDefault();
     if (!cart.length) return;
 
-    resetCheckoutFeedback();
+    clearErrors();
+    if (!bankMode) clearCheckoutResult();
     const { values, invalid } = collectOrder();
     if (invalid) {
       setCheckoutStatus('Проверьте выделенные поля.', true);
@@ -1469,6 +1509,15 @@
       return;
     }
 
+    if (bankMode) {
+      bankCheckout.submit(values, cart);
+      return;
+    }
+    if (event.submitter?.value === 'email') {
+      location.href = `mailto:619896@mail.ru?subject=${encodeURIComponent('Заказ из лавки «Наш Хамон»')}&body=${encodeURIComponent(buildOrderText(values))}`;
+      setCheckoutStatus('Отправьте письмо в почтовом приложении. Если оно не открылось, скопируйте заказ и напишите на 619896@mail.ru.');
+      return;
+    }
     const url = `https://t.me/mvn_ge?text=${encodeURIComponent(buildOrderText(values))}`;
     el.tgFallback.href = url;
 
@@ -1581,6 +1630,12 @@
 
     if (parsed.name === 'product') renderProduct(parsed.id);
     if (parsed.name === 'checkout') {
+      if (cart.length && checkoutHost && !bankMode) {
+        const target = new URL('site-v2/index.html', checkoutHost);
+        target.hash = '/checkout?' + new URLSearchParams({ items: JSON.stringify(cart.map(line => [line.id, line.qty])) });
+        location.assign(target);
+        return;
+      }
       resetCheckoutFeedback();
       renderCheckout();
     }
@@ -2137,7 +2192,7 @@
 
   el.orderForm.addEventListener('change', (event) => {
     if (event.target.name === 'method') syncMethod();
-    if (event.target.name === 'payment') syncPayment();
+    if (event.target.name === 'payment' || event.target.name === 'bankMethod') syncPayment();
   });
 
   el.orderForm.addEventListener('input', (event) => {
@@ -2192,6 +2247,12 @@
   });
 
   /* ---------- Старт ---------- */
+
+  const bankCheckout = bankMode && createBankCheckout(el.orderForm, setCheckoutStatus, ordered => {
+    const quantities = new Map(ordered.map(line => [line.key, line.qty]));
+    cart = cart.map(line => ({ ...line, qty: line.qty - (quantities.get(line.key) || 0) })).filter(line => line.qty > 0);
+    persist();
+  });
 
   window.addEventListener('hashchange', route);
   route();

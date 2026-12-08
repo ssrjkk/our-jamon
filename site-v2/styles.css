@@ -1624,6 +1624,7 @@ main:focus { outline: none; }
 }
 .optional { color: #8f8478; letter-spacing: 0; text-transform: none; font-weight: 500; }
 .field input,
+.field select,
 .field textarea {
   width: 100%;
   border: 1px solid var(--line);
@@ -1635,7 +1636,8 @@ main:focus { outline: none; }
   font-weight: 500;
   scroll-margin-top: calc(var(--head) + 16px);
 }
-.field input { height: 50px; padding: 0 15px; }
+.field input, .field select { height: 50px; padding: 0 15px; }
+.checkout-lines .cart-line > .field { grid-column: 1 / -1; }
 .field textarea { min-height: 96px; padding: 13px 15px; resize: vertical; }
 .field input::placeholder,
 .field textarea::placeholder { color: #8f8478; }
