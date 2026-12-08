@@ -87,7 +87,7 @@ test('все файлы site-v2/assets доходят до артефакта', 
   assert.ok(fs.existsSync(assetsRoot), 'нет site-v2/assets — проверять нечего');
   const files = [];
   for (const entry of fs.readdirSync(assetsRoot, { withFileTypes: true, recursive: true })) {
-    if (entry.isFile()) files.push(path.join(entry.parentPath || assetsRoot, entry.name).slice(repo.length + 1));
+    if (entry.isFile()) files.push(path.relative(repo, path.join(entry.parentPath || assetsRoot, entry.name)).split(path.sep).join('/'));
   }
   assert.ok(files.length >= 300, `в site-v2/assets ${files.length} файлов — гейт потерял опору`);
   const dropped = files.filter((file) => !published.has(file));
