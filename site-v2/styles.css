@@ -2517,3 +2517,47 @@ main { view-transition-name: page; }
   .cart-body { padding: 0 24px; }
   .cart-foot { padding: 16px 24px 22px; }
 }
+
+/* V2 buyer flow: purchase labels and the weight estimate are visible without a hover. */
+.hero-terms {
+  display: flex; flex-wrap: wrap; gap: 4px 9px;
+  margin-top: 20px; color: var(--kraft); font-size: 12px; line-height: 1.5;
+}
+.card-buy { flex-wrap: wrap; gap: 6px; }
+.card-buy .add {
+  width: auto; min-height: 44px; height: auto;
+  padding: 0 12px; border-radius: 999px;
+  font-size: 11px; font-weight: 650; white-space: nowrap;
+  background: var(--accent); color: var(--text);
+}
+.card-buy .add.is-added { background: var(--kraft); color: #1b1410; }
+.ask-quote { font-size: 10.5px; }
+.cart-line--weight .line-price { white-space: nowrap; }
+.weight-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+.weight-field { display: grid; gap: 4px; font-size: 10px; color: var(--muted); }
+.weight-field input {
+  width: 74px; min-height: 46px; box-sizing: border-box;
+  border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px 8px;
+  color: var(--text); background: var(--bg); font: 600 16px var(--font);
+}
+.weight-field input:focus-visible { outline: 2px solid var(--kraft); outline-offset: 2px; }
+.weight-field input[aria-invalid="true"] { border-color: #e28c79; }
+.weight-reading { margin-top: 8px; font-size: 11px; color: var(--kraft); }
+@media (max-width: 460px) {
+  .cart-line.cart-line--weight, .checkout-lines .cart-line.cart-line--weight {
+    grid-template-columns: 47px minmax(0, 1fr);
+  }
+  .cart-line--weight .line-side {
+    grid-column: 2; flex-direction: row; align-items: center; justify-content: space-between;
+  }
+}
+
+.checkout-block--form {
+  background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  padding: clamp(13px, 3vw, 20px);
+}
+.checkout-block--form > .field:not([hidden]) { margin-top: 12px; }
+@media (max-width: 679px) {
+  .checkout-main { gap: 14px; }
+}

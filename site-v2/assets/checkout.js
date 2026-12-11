@@ -1,3 +1,11 @@
+export const validWeight = (value) => Number.isInteger(value) && value >= 50 && value <= 2000;
+
+export function normalizeCheckoutPhone(value) {
+  if (typeof value !== 'string' || value.length > 30 || !/^\+?[\d\s()-]+$/.test(value)) return null;
+  const digits = value.replace(/\D/g, '').replace(/^8/, '7');
+  return /^7\d{10}$/.test(digits) ? '+' + digits : null;
+}
+
 // Серверная сборка v2 обращается к API со своего origin. В браузер не передаются ключи банка и 1С.
 async function request(path, body) {
   const response = await fetch(path, body ? {
@@ -16,7 +24,7 @@ async function resolveItems(form, cart) {
     const product = products.find(candidate => candidate.id === line.id);
     if (line.kind === 'weight' && product?.category === 'piece') {
       const weightG = Number(form.elements.namedItem('weight-' + line.id)?.value);
-      if (!Number.isInteger(weightG) || weightG < 50 || weightG > 2000) {
+      if (!validWeight(weightG)) {
         throw new Error('Укажите вес каждой порции от 50 до 2 000 г.');
       }
       return Array.from({ length: line.qty }, () => ({ productId: product.id, kind: 'custom', weightG }));
