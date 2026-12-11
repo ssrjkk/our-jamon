@@ -80,11 +80,12 @@
             <span class="hero-big">Хамон.</span>
             <span class="hero-small">И всё, что к нему.</span>
           </h1>
-          <p class="hero-sub">Режем от 50 г, упаковываем в вакуум. Цену считаем по весу — как в лавке.</p>
+          <p class="hero-sub">От нежной нарезки до выдержанного окорока. Режем под заказ и упаковываем в вакуум.</p>
           <div class="hero-actions">
-            <a class="btn btn-solid" href="#scenarios">Выбрать сценарий</a>
-            <a class="btn btn-ghost" href="#/catalog">Смотреть каталог</a>
+            <a class="btn btn-solid" href="#/catalog">Выбрать хамон</a>
+            <a class="btn btn-ghost" href="#scenarios">Попробовать три выдержки</a>
           </div>
+          <p class="hero-terms">От 50 г <span aria-hidden="true">·</span> Самовывоз с Сытного рынка <span aria-hidden="true">·</span> Доставка</p>
         </div>
         <ul class="hero-facts" data-hero-facts aria-label="Коротко о лавке">
           <li><b>6–36</b> мес выдержки</li>
@@ -214,23 +215,10 @@
             <div class="checkout-lines" data-checkout-lines></div>
           </section>
 
-          <section class="checkout-block" aria-labelledby="order-contact-title">
-            <h2 id="order-contact-title">Получатель</h2>
-            <div class="fields">
-              <div class="field">
-                <label for="order-name">Имя</label>
-                <input id="order-name" name="name" type="text" autocomplete="name" placeholder="Как к вам обращаться" aria-describedby="err-name">
-                <p class="field-error" id="err-name" data-error-for="name"></p>
-              </div>
-              <div class="field">
-                <label for="order-phone">Телефон</label>
-                <input id="order-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 900 000-00-00" aria-describedby="err-phone">
-                <p class="field-error" id="err-phone" data-error-for="phone"></p>
-              </div>
-            </div>
-
+          <section class="checkout-block checkout-block--form" aria-labelledby="order-delivery-title">
+            <h2 id="order-delivery-title">Получение</h2>
             <fieldset class="method">
-              <legend>Как получить</legend>
+              <legend class="sr-only">Как получить</legend>
               <label class="method-card">
                 <input type="radio" name="method" value="pickup" checked>
                 <span class="method-body">
@@ -256,6 +244,23 @@
               <label for="order-carrier">Служба доставки</label>
               <select id="order-carrier" name="carrier"><option value="cdek">СДЭК</option><option value="yandex">Яндекс Доставка</option><option value="drivee">Drivee</option></select>
             </div>
+          </section>
+
+          <section class="checkout-block checkout-block--form" aria-labelledby="order-contact-title">
+            <h2 id="order-contact-title">Контакты</h2>
+            <div class="fields">
+              <div class="field">
+                <label for="order-name">Имя</label>
+                <input id="order-name" name="name" type="text" autocomplete="name" placeholder="Как к вам обращаться" aria-describedby="err-name">
+                <p class="field-error" id="err-name" data-error-for="name"></p>
+              </div>
+              <div class="field">
+                <label for="order-phone">Телефон</label>
+                <input id="order-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="+7 900 000-00-00" aria-describedby="err-phone">
+                <p class="field-error" id="err-phone" data-error-for="phone"></p>
+              </div>
+            </div>
+
             <div class="field" data-messenger-field hidden>
               <label for="order-messenger">Как с вами связаться</label>
               <select id="order-messenger" name="messenger"><option>SMS</option><option>Telegram</option><option>WhatsApp</option></select>
@@ -267,7 +272,7 @@
             </div>
           </section>
 
-          <section class="checkout-block" aria-labelledby="order-payment-title">
+          <section class="checkout-block checkout-block--form" aria-labelledby="order-payment-title">
             <h2 id="order-payment-title">Оплата</h2>
             <fieldset class="method method--payment" data-contact-payment>
               <legend class="sr-only">Способ оплаты</legend>
@@ -303,15 +308,15 @@
 
         <aside class="checkout-aside">
           <div class="summary">
-            <h2>Итого</h2>
+            <h2 data-summary-title>Итого</h2>
             <dl class="summary-rows">
               <div><dt data-summary-count>0 позиций</dt><dd data-checkout-total>0&nbsp;₽</dd></div>
               <div><dt>Получение</dt><dd data-summary-method>Самовывоз</dd></div>
               <div><dt>Оплата</dt><dd data-summary-payment>при получении</dd></div>
             </dl>
-            <p class="summary-note summary-note--weight" data-approx-note hidden>По весу и сумме напишем в Telegram.</p>
-            <p class="summary-note" data-checkout-instruction>Проверьте состав и отправьте сообщение из выбранного приложения.</p>
-            <button class="btn btn-solid summary-submit" type="submit">Отправить заказ в Telegram</button>
+            <p class="summary-note summary-note--weight" data-approx-note hidden>Лавка подтвердит фактический вес и окончательную сумму.</p>
+            <p class="summary-note" data-checkout-instruction>Заказ не отправится, пока вы не отправите сообщение из выбранного приложения.</p>
+            <button class="btn btn-solid summary-submit" type="submit">Открыть черновик в Telegram</button>
             <button class="btn btn-ghost" type="submit" value="email" data-order-email>Отправить по почте</button>
             <button class="btn btn-ghost summary-copy" type="button" data-copy-order>Скопировать заказ</button>
             <a class="summary-phone" href="tel:+79068960099">Или позвонить: +7 (906) 896-00-99</a>
@@ -420,8 +425,8 @@
     </div>
     <div class="cart-body" data-cart-body></div>
     <div class="cart-foot" data-cart-foot>
-      <p class="cart-note" data-cart-note hidden>По весу и сумме напишем в Telegram.</p>
-      <p class="cart-total"><span>Итого</span><strong data-total>0&nbsp;₽</strong></p>
+      <p class="cart-note" data-cart-note hidden>Лавка подтвердит фактический вес и окончательную сумму.</p>
+      <p class="cart-total"><span data-cart-total-label>Итого</span><strong data-total>0&nbsp;₽</strong></p>
       <a class="btn btn-solid" data-go-checkout href="#/checkout">Оформить заказ</a>
       <a class="cart-tg" data-checkout-tg href="https://t.me/mvn_ge" target="_blank" rel="noopener">Или написать в Telegram</a>
     </div>

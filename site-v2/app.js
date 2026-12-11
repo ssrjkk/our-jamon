@@ -1,4 +1,4 @@
-import { createBankCheckout } from './assets/checkout.js';
+import { createBankCheckout, normalizeCheckoutPhone, validWeight } from './assets/checkout.js';
 
 (() => {
   'use strict';
@@ -412,12 +412,12 @@ import { createBankCheckout } from './assets/checkout.js';
       ask.target = '_blank';
       ask.rel = 'noopener';
       ask.setAttribute('aria-label', `Спросить о позиции «${title}» в Telegram`);
-      ask.append('Спросить', arrowIcon());
+      ask.append('Уточнить наличие', arrowIcon());
       buy.append(price, ask);
     } else {
       if (isWeight(product)) price.classList.add('is-weight');
       price.textContent = isWeight(product) ? perKgText(product.perKg) : priceText(product.price);
-      const add = make('button', 'add', '+');
+      const add = make('button', 'add', 'В корзину');
       add.type = 'button';
       add.dataset.add = product.id;
       add.setAttribute('aria-label', `Добавить «${title}», ${product.label}`);
@@ -891,6 +891,7 @@ import { createBankCheckout } from './assets/checkout.js';
       perKg: product.perKg ?? line.perKg ?? null,
       image: product.thumb ?? product.image ?? line.image ?? null,
       qty: Math.min(99, Math.max(1, Math.round(Number(line.qty) || 1))),
+      ...(kind === 'weight' ? { weightG: validWeight(line.weightG) ? line.weightG : line.weightG === undefined ? 50 : null } : {}),
     };
   };
 
@@ -912,10 +913,10 @@ import { createBankCheckout } from './assets/checkout.js';
     try {
       const rows = JSON.parse(input);
       if (!Array.isArray(rows) || !rows.length || rows.length > data.products.length) throw new Error();
-      const imported = rows.map(([id, qty]) => {
+      const imported = rows.map(([id, qty, weightG]) => {
         const product = byId.get(id);
         if (!product || product.kind === 'quote' || !Number.isInteger(qty) || qty < 1 || qty > 99) throw new Error();
-        return normalizeLine({ id, qty });
+        return normalizeLine({ id, qty, weightG });
       });
       cart = imported;
       try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch { /* private browsing */ }
@@ -931,16 +932,28 @@ import { createBankCheckout } from './assets/checkout.js';
   const cartFixedTotal = () =>
     cart.reduce((sum, line) => sum + (Number.isFinite(line.price) ? line.price * line.qty : 0), 0);
 
+  const weightEstimate = (line) => validWeight(line.weightG) && Number.isFinite(line.perKg)
+    ? Math.round(line.perKg * line.weightG * line.qty / 1000)
+    : null;
   const totalText = () => {
-    const total = cartFixedTotal();
-    if (cartHasWeight()) {
-      return total > 0 ? `${priceText(total)} + по весу` : 'по весу';
-    }
-    return priceText(total);
+    const fixed = cartFixedTotal();
+    const weights = cart.filter(line => line.kind === 'weight').map(weightEstimate);
+    if (!weights.length) return priceText(fixed);
+    const estimate = fixed + weights.reduce((sum, value) => sum + (value ?? 0), 0);
+    if (weights.includes(null)) return estimate > 0 ? `≈ ${priceText(estimate)} + по весу` : 'по весу';
+    return `≈ ${priceText(estimate)}`;
   };
-
-  const lineSumText = (line) =>
-    line.kind === 'weight' ? 'по весу' : priceText(line.price * line.qty);
+  const lineSumText = (line) => {
+    if (line.kind !== 'weight') return priceText(line.price * line.qty);
+    const estimate = weightEstimate(line);
+    return estimate === null ? 'по весу' : `≈ ${priceText(estimate)}`;
+  };
+  const lineQuantityText = (line) => line.kind === 'weight' && validWeight(line.weightG)
+    ? `${line.weightG} г × ${line.qty} = ${line.weightG * line.qty} г`
+    : `${line.label} × ${line.qty}`;
+  const cartMessageTotal = () => cartHasWeight()
+    ? `Ориентир по товарам: ${totalText()} — точный вес и сумму подтвердит лавка`
+    : `Итого: ${totalText()}`;
 
   const persist = () => {
     try {
@@ -994,11 +1007,9 @@ import { createBankCheckout } from './assets/checkout.js';
 
   const buildCartText = () => {
     const lines = cart.map(
-      (line) => `• ${line.title} — ${line.label} × ${line.qty} — ${lineSumText(line)}`,
+      (line) => `• ${line.title} — ${lineQuantityText(line)} — ${lineSumText(line)}`,
     );
-    const total = cartHasWeight()
-      ? `Итого: ${cartFixedTotal() > 0 ? `${priceText(cartFixedTotal())} + ` : ''}позиции по весу — сумму подтвердим в Telegram`
-      : `Итого: ${priceText(cartFixedTotal())}`;
+    const total = cartMessageTotal();
     return ['Здравствуйте! Заказ с сайта:', ...lines, total].join('\n');
   };
 
@@ -1024,7 +1035,7 @@ import { createBankCheckout } from './assets/checkout.js';
 
     const main = make('div', 'line-main');
     const title = make('p', 'line-title', line.title);
-    const meta = make('p', 'line-meta', line.label);
+    const meta = make('p', 'line-meta', line.kind === 'weight' ? perKgText(line.perKg) : line.label);
 
     const stepper = make('div', 'stepper');
     const dec = make('button', null, '−');
@@ -1042,10 +1053,31 @@ import { createBankCheckout } from './assets/checkout.js';
     inc.setAttribute('aria-label', `Увеличить количество «${line.title}»`);
     stepper.append(dec, output, inc);
 
-    main.append(title, meta, stepper);
+    main.append(title, meta);
+    if (line.kind === 'weight') {
+      row.classList.add('cart-line--weight');
+      const controls = make('div', 'weight-controls');
+      const field = make('label', 'weight-field', 'Вес порции, г');
+      const input = make('input');
+      Object.assign(input, { type: 'number', inputMode: 'numeric', min: '50', max: '2000', step: '1',
+        value: line.weightG ?? '', name: 'weight-' + line.id, required: true });
+      input.dataset.lineWeight = '';
+      input.setAttribute('aria-label', `Вес порции для «${line.title}», г`);
+      if (!validWeight(line.weightG)) input.setAttribute('aria-invalid', 'true');
+      const quantity = make('div', 'weight-field');
+      quantity.append(make('span', null, 'Количество'), stepper);
+      field.append(input);
+      controls.append(field, quantity);
+      const measured = make('p', 'weight-reading', lineQuantityText(line));
+      measured.dataset.lineMeasurement = '';
+      main.append(controls, measured);
+    } else {
+      main.append(stepper);
+    }
 
     const side = make('div', 'line-side');
     const sum = make('span', 'line-price', lineSumText(line));
+    sum.dataset.lineSum = '';
     const remove = make('button', 'line-remove', 'Удалить');
     remove.type = 'button';
     remove.dataset.remove = '';
@@ -1081,29 +1113,21 @@ import { createBankCheckout } from './assets/checkout.js';
 
     cart.forEach((line) => el.cartBody.append(makeLine(line)));
     el.total.textContent = totalText();
+    el.cart.querySelector('[data-cart-total-label]').textContent = cartHasWeight() ? 'Ориентир по товарам' : 'Итого';
     el.checkoutTg.href = checkoutHref();
     if (el.cartNote) el.cartNote.hidden = !cartHasWeight();
   };
 
   const renderCheckoutLines = () => {
     el.checkoutLines.replaceChildren();
-    cart.forEach((line) => {
-      const row = makeLine(line);
-      if (bankMode && line.kind === 'weight') {
-        const label = make('label', 'field', 'Вес одной порции, г');
-        const input = document.createElement('input');
-        Object.assign(input, { type: 'number', min: '50', max: '2000', step: '1', value: '50', name: 'weight-' + line.id });
-        label.append(input);
-        row.append(label);
-      }
-      el.checkoutLines.append(row);
-    });
+    cart.forEach((line) => el.checkoutLines.append(makeLine(line)));
   };
 
   const updateCheckoutTotals = () => {
     const count = cart.length;
     el.summaryCount.textContent = `${count} ${plural(count, ['позиция', 'позиции', 'позиций'])}`;
     el.checkoutTotal.textContent = totalText();
+    el.orderForm.querySelector('[data-summary-title]').textContent = cartHasWeight() ? 'Ориентир по товарам' : 'Итого';
     if (el.approxNote) el.approxNote.hidden = !cartHasWeight();
   };
 
@@ -1188,6 +1212,7 @@ import { createBankCheckout } from './assets/checkout.js';
         perKg: product.perKg ?? null,
         image: product.thumb ?? product.image ?? null,
         qty: options.qty ?? 1,
+        ...(kind === 'weight' ? { weightG: 50 } : {}),
       });
     }
     persist();
@@ -1486,10 +1511,15 @@ import { createBankCheckout } from './assets/checkout.js';
       setFieldError('name', 'Укажите имя');
       invalid = invalid ?? nameInput;
     }
-    if (values.phone.replace(/\D/g, '').length < 10) {
-      setFieldError('phone', 'Укажите телефон');
+    const phone = normalizeCheckoutPhone(values.phone);
+    if (!phone) {
+      setFieldError('phone', 'Введите номер +7 и 10 цифр');
       invalid = invalid ?? phoneInput;
+    } else {
+      values.phone = phone;
     }
+    const invalidWeight = el.checkoutLines.querySelector('[data-line-weight][aria-invalid="true"]');
+    if (invalidWeight) invalid = invalid ?? invalidWeight;
     if (values.method === 'delivery' && values.address.length < 5) {
       setFieldError('address', 'Укажите адрес доставки');
       invalid = invalid ?? addressInput;
@@ -1504,11 +1534,9 @@ import { createBankCheckout } from './assets/checkout.js';
 
   const buildOrderText = (values) => {
     const lines = cart.map(
-      (line) => `• ${line.title} — ${line.label} × ${line.qty} — ${lineSumText(line)}`,
+      (line) => `• ${line.title} — ${lineQuantityText(line)} — ${lineSumText(line)}`,
     );
-    const total = cartHasWeight()
-      ? `Итого: ${cartFixedTotal() > 0 ? `${priceText(cartFixedTotal())} + ` : ''}позиции по весу — сумму подтвердим в Telegram`
-      : `Итого: ${priceText(cartFixedTotal())}`;
+    const total = cartMessageTotal();
     const fulfillment =
       values.method === 'delivery'
         ? `Доставка: ${values.address}`
@@ -1550,7 +1578,7 @@ import { createBankCheckout } from './assets/checkout.js';
     if (!bankMode) clearCheckoutResult();
     const { values, invalid } = collectOrder();
     if (invalid) {
-      setCheckoutStatus('Проверьте выделенные поля.', true);
+      setCheckoutStatus(invalid.hasAttribute('data-line-weight') ? 'Укажите целый вес порции от 50 до 2 000 г.' : 'Проверьте выделенные поля.', true);
       focusField(invalid);
       return;
     }
@@ -1614,7 +1642,7 @@ import { createBankCheckout } from './assets/checkout.js';
     resetCheckoutFeedback();
     const { values, invalid } = collectOrder();
     if (invalid) {
-      setCheckoutStatus('Проверьте выделенные поля.', true);
+      setCheckoutStatus(invalid.hasAttribute('data-line-weight') ? 'Укажите целый вес порции от 50 до 2 000 г.' : 'Проверьте выделенные поля.', true);
       focusField(invalid);
       return;
     }
@@ -1678,7 +1706,7 @@ import { createBankCheckout } from './assets/checkout.js';
     if (parsed.name === 'checkout') {
       if (cart.length && checkoutHost && !bankMode) {
         const target = new URL('site-v2/index.html', checkoutHost);
-        target.hash = '/checkout?' + new URLSearchParams({ items: JSON.stringify(cart.map(line => [line.id, line.qty])) });
+        target.hash = '/checkout?' + new URLSearchParams({ items: JSON.stringify(cart.map(line => line.kind === 'weight' ? [line.id, line.qty, line.weightG] : [line.id, line.qty])) });
         location.assign(target);
         return;
       }
@@ -2127,7 +2155,7 @@ import { createBankCheckout } from './assets/checkout.js';
       add.textContent = '✓';
       window.setTimeout(() => {
         add.classList.remove('is-added');
-        add.textContent = '+';
+        add.textContent = 'В корзину';
       }, 1100);
       return;
     }
@@ -2208,6 +2236,34 @@ import { createBankCheckout } from './assets/checkout.js';
 
   el.checkoutLines.addEventListener('click', handleLineClick);
 
+  const updateLineWeight = (event) => {
+    const input = event.target.closest('[data-line-weight]');
+    if (!input) return;
+    const key = input.closest('.cart-line').dataset.key;
+    const line = cart.find(item => item.key === key);
+    if (!line) return;
+    line.weightG = validWeight(input.valueAsNumber) ? input.valueAsNumber : null;
+    persist();
+    for (const row of document.querySelectorAll('.cart-line--weight')) {
+      if (row.dataset.key !== key) continue;
+      const field = row.querySelector('[data-line-weight]');
+      if (field !== input) field.value = input.value;
+      if (line.weightG === null) field.setAttribute('aria-invalid', 'true');
+      else field.removeAttribute('aria-invalid');
+      row.querySelector('[data-line-sum]').textContent = lineSumText(line);
+      row.querySelector('[data-line-measurement]').textContent = lineQuantityText(line);
+    }
+    el.total.textContent = totalText();
+    el.checkoutTg.href = checkoutHref();
+    if (state.miniOpen) renderMini();
+    if (routeName === 'checkout') {
+      clearCheckoutResult();
+      updateCheckoutTotals();
+    }
+  };
+  el.cartBody.addEventListener('input', updateLineWeight);
+  el.checkoutLines.addEventListener('input', updateLineWeight);
+
   el.cart.addEventListener('close', () => {
     lockScroll(false);
     document.body.append(el.toast);
@@ -2242,6 +2298,7 @@ import { createBankCheckout } from './assets/checkout.js';
   });
 
   el.orderForm.addEventListener('input', (event) => {
+    if (event.target.hasAttribute('data-line-weight')) return;
     if (event.target.name) {
       clearCheckoutResult();
       setFieldError(event.target.name, '');

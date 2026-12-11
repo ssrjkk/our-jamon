@@ -589,6 +589,12 @@ button { background: none; border: none; cursor: pointer; touch-action: manipula
 @media (max-width: 767px) { .hero-light { padding: 24px 0 32px; } .hero-light-grid { gap: 20px; } .hero-copy { gap: 14px; } .hero-big { font-size: clamp(2.1rem, 9vw, 2.65rem); max-width: 18ch; } .section { padding: 36px 0; } .product-card, .catalog-preview-card { padding: 18px; } .catalog-intro { gap: 16px; } .bento-3 { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .header-inner { gap: 6px; } .menu-group { gap: 2px; } .menu-toggle { padding: 0 8px; margin-left: -8px; } .menu-toggle-label { display: none; } .brand-logo { width: 132px; height: auto; } .cart-trigger { padding: 0 8px; gap: 6px; font-size: .8125rem; } .site-tabs button { padding: 10px 12px; font-size: .8125rem; } .hero-cta-row { width: 100%; } .hero-light .hero-cta-row { gap: 8px; } .hero-light .hero-cta-row a { flex: 0 1 auto; min-width: 0; padding: 12px; font-size: .8125rem; } .delivery-radio-grid { grid-template-columns: 1fr; } .scale-panel { padding: 16px; } .cart-head, .cart-body, .cart-foot { padding-left: 16px; padding-right: 16px; } }
 
+@media (max-width: 899px) {
+  .mobile-bottom-bar { bottom: calc(14px + var(--panel-viewport-gap, 0px)); }
+  .contact-widget { --contact-bottom: calc(var(--mobile-bar-h) + 15px + var(--panel-viewport-gap, 0px)); }
+  .site-footer { padding-bottom: calc(var(--mobile-bar-h) + 76px + var(--panel-viewport-gap, 0px)); }
+}
+
 /* =========================================================================
    Движение и детали — тот же слой, что в shop/app/globals.css и
    shop/components/Motion.tsx. Скрытое до первого кадра живёт только под
@@ -3102,6 +3108,37 @@ document.addEventListener('DOMContentLoaded', function () {
 
 window.addProductToCart = addProductToCart;
 window.addSetToCart = addSetToCart;
+})();
+</script>
+<script>
+(function () {
+  var viewport = window.visualViewport;
+  if (!viewport) return;
+  var narrow = window.matchMedia('(max-width: 899px)');
+  var probe = document.createElement('span');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:fixed;bottom:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none';
+  document.body.appendChild(probe);
+  var frame = 0;
+  function updatePanelViewport() {
+    frame = 0;
+    // Compare the visible edge to the actual fixed-position anchor. If the
+    // browser already moves fixed elements with its UI, the correction is zero.
+    var visibleBottom = viewport.offsetTop + viewport.height;
+    var gap = narrow.matches && Math.abs(viewport.scale - 1) < 0.015
+      ? Math.max(0, Math.round(probe.getBoundingClientRect().bottom - visibleBottom))
+      : 0;
+    document.documentElement.style.setProperty('--panel-viewport-gap', gap + 'px');
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(updatePanelViewport);
+  }
+  viewport.addEventListener('resize', schedule);
+  viewport.addEventListener('scroll', schedule);
+  window.addEventListener('resize', schedule);
+  window.addEventListener('pageshow', schedule);
+  document.addEventListener('visibilitychange', schedule);
+  schedule();
 })();
 </script>
 </body>
