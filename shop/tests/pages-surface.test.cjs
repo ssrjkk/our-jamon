@@ -41,7 +41,8 @@ test('there is one storefront at the root and an old-address redirect only', () 
 test('old links reach the root and retain query and hash', () => {
   const html = read('site-v2/index.html');
   assert.match(html, /href="\.\.\/">Открыть витрину/);
-  const script = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+  const script = /<script>([\s\S]*?)<\/script>/i.exec(html)?.[1];
+  assert.ok(script, "redirect must include its script");
   for (const suffix of ['site-v2/', 'site-v2/index.html']) {
     const original = new URL(rootURL + suffix + '?utm_source=telegram#/catalog');
     let destination;

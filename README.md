@@ -25,7 +25,7 @@ stores orders and integrates with T-Bank and 1C; see [RELEASE.md](RELEASE.md).
 
 - `site-v2/` — storefront source used for the root Pages URL.
 - Root `index.html` — archived design used in regression tests; not published.
-- [Editorial concept](design/editorial-concept.html) — private design study, not published.
+- [Editorial concept](design/editorial-concept.html) — design study kept in the repository, not served by Pages.
 - `shop/` — Next.js 16 storefront with server-side cart calculations, SQLite orders,
   operator-confirmed weight, T-Bank payment contract and 1C export code.
 
