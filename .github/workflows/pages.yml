@@ -1,8 +1,6 @@
 name: Pages (демо-витрина)
 
-# build-pages-artifact.mjs кладёт в артефакт обе витрины: старую в корень сайта
-# и новую рядом, по адресу /site-v2/. Публикация по-прежнему идёт только с main
-# после зелёных CI и CodeQL — отдельного триггера для site-v2 не нужно.
+# Строим одну витрину в корне Pages; прежний адрес только перенаправляет.
 # Публикуем только тот commit main, для которого CI и CodeQL уже завершились успешно.
 # Ручной workflow_dispatch намеренно отсутствует: он позволял обойти обязательные гейты.
 on:
@@ -62,17 +60,17 @@ jobs:
       - run: node shop/scripts/build-pages-artifact.mjs
         env:
           V2_CHECKOUT_ORIGIN: ${{ vars.V2_CHECKOUT_ORIGIN }}
-      - name: Verify site-v2 in Pages artifact
+      - name: Verify one storefront at the Pages root
         run: |
           set -euo pipefail
-          test -f demo-dist/site-v2/index.html
-          test -f demo-dist/site-v2/styles.css
-          test -f demo-dist/site-v2/app.js
-          test -f demo-dist/site-v2/data.js
-          if [ -e demo-dist/site-v2/scripts ] || [ -e demo-dist/site-v2/.audit ] || [ -e demo-dist/site-v2/app.min.js ]; then
-            echo "в /site-v2/ артефакта попали служебные файлы" >&2
-            exit 1
-          fi
+          for file in index.html styles.css app.js data.js assets/checkout.js; do
+            test -s "demo-dist/$file"
+          done
+          grep -q 'Выбрать хамон' demo-dist/index.html
+          test -s demo-dist/site-v2/index.html
+          test ! -e demo-dist/site-v2/assets
+          test ! -e demo-dist/design
+          test ! -e demo-dist/shop
       - uses: actions/upload-pages-artifact@v5
         with:
           path: demo-dist

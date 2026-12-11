@@ -6,7 +6,7 @@ Two storefront surfaces for Nash Hamon with one catalog and one design contract:
 a static demo for review and a Next.js application for a live store. The full
 Russian documentation is in [README.ru.md](README.ru.md).
 
-**Site:** https://ssrjkk.github.io/our-jamon/site-v2/
+**Site:** https://ssrjkk.github.io/our-jamon/
 
 **Source:** https://github.com/ssrjkk/our-jamon
 
@@ -17,14 +17,15 @@ Russian documentation is in [README.ru.md](README.ru.md).
 | Home | ![Home, Desktop](docs/screenshots/site-v2-home-1440.png) | <img src="docs/screenshots/site-v2-home-390.png" width="195" alt="Home, iPhone"> |
 | Catalog | ![Catalog, Desktop](docs/screenshots/site-v2-catalog-1440.png) | <img src="docs/screenshots/site-v2-catalog-390.png" width="195" alt="Catalog, iPhone"> |
 
-The root page is a demo: ordering is simulated and email, payment and 1C are not
-connected to live credentials. On Pages, v2 can prepare an order for email or Telegram.
-The server edition of v2 uses the order database, T-Bank and the 1C integration.
-See [the release guide](RELEASE.md) for the production connection.
+Pages serves one agreed storefront at the root. Without a configured server it
+prepares a message for email or Telegram, not a paid order. The server edition
+stores orders and integrates with T-Bank and 1C; see [RELEASE.md](RELEASE.md).
 
 ## Surfaces
 
-- Root `index.html` — autonomous GitHub Pages demo with local fonts and GSAP.
+- `site-v2/` — storefront source used for the root Pages URL.
+- Root `index.html` — archived design used in regression tests; not published.
+- [Editorial concept](design/editorial-concept.html) — design study kept in the repository, not served by Pages.
 - `shop/` — Next.js 16 storefront with server-side cart calculations, SQLite orders,
   operator-confirmed weight, T-Bank payment contract and 1C export code.
 
@@ -47,12 +48,9 @@ branch is protected by a ruleset and requires all four checks.
 
 ## Published Pages artifact
 
-`pages.yml` publishes only the storefront files produced by
-`build-pages-artifact.mjs`: the original demo at the site root and the new static
-storefront next to it at `/site-v2/` (`index.html`, `styles.css`, `app.js`,
-`data.js`, `assets/`). The `pages-surface` gate rejects source files, build
-scripts, archives and SQLite databases on the public address and verifies that
-every referenced asset exists.
+`pages.yml` publishes a single storefront at the site root. Older `/site-v2/`
+links redirect to it; the old storefront and editorial concept are not shipped.
+The `pages-surface` gate checks assets, metadata and the publication allowlist.
 
 The demo remains `noindex` until prices are confirmed. Opening it to search engines
 requires an explicit gate change in the same commit.
