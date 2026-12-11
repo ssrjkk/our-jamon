@@ -697,6 +697,11 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 99; pointer-event
 .dept-tabs button, .filter-btn { transition: background-color var(--dur-control) var(--ease-cut), color var(--dur-control) var(--ease-cut), border-color var(--dur-control) var(--ease-cut), transform var(--dur-press) var(--ease-settle); }
 .dept-tabs button:active:not(:disabled), .filter-btn:active:not(:disabled) { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .flying-token { display: none; } }
+@media (max-width: 899px) {
+  .mobile-bottom-bar { bottom: calc(14px + var(--panel-viewport-gap, 0px)); }
+  .contact-widget { --contact-bottom: calc(var(--mobile-bar-h) + 15px + var(--panel-viewport-gap, 0px)); }
+  .site-footer { padding-bottom: calc(var(--mobile-bar-h) + 76px + var(--panel-viewport-gap, 0px)); }
+}
 </style>
 </head>
 <body>
@@ -3102,6 +3107,37 @@ document.addEventListener('DOMContentLoaded', function () {
 
 window.addProductToCart = addProductToCart;
 window.addSetToCart = addSetToCart;
+})();
+</script>
+<script>
+(function () {
+  var viewport = window.visualViewport;
+  if (!viewport) return;
+  var narrow = window.matchMedia('(max-width: 899px)');
+  var probe = document.createElement('span');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:fixed;bottom:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none';
+  document.body.appendChild(probe);
+  var frame = 0;
+  function updatePanelViewport() {
+    frame = 0;
+    // Compare the visible edge to the actual fixed-position anchor. If the
+    // browser already moves fixed elements with its UI, the correction is zero.
+    var visibleBottom = viewport.offsetTop + viewport.height;
+    var gap = narrow.matches && Math.abs(viewport.scale - 1) < 0.015
+      ? Math.max(0, Math.round(probe.getBoundingClientRect().bottom - visibleBottom))
+      : 0;
+    document.documentElement.style.setProperty('--panel-viewport-gap', gap + 'px');
+  }
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(updatePanelViewport);
+  }
+  viewport.addEventListener('resize', schedule);
+  viewport.addEventListener('scroll', schedule);
+  window.addEventListener('resize', schedule);
+  window.addEventListener('pageshow', schedule);
+  document.addEventListener('visibilitychange', schedule);
+  schedule();
 })();
 </script>
 </body>

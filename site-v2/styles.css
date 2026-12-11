@@ -2561,3 +2561,16 @@ main { view-transition-name: page; }
 @media (max-width: 679px) {
   .checkout-main { gap: 14px; }
 }
+
+/* In narrow browser windows, the brand header occupies its own row instead of
+   covering the opening copy when browser chrome changes the visible viewport. */
+@media (max-width: 679px) {
+  html { scroll-padding-top: 12px; }
+  .head { position: relative; inset: auto; background: var(--bg); }
+  .header-hidden .head, .header-hidden .catalog-bar { transform: none; }
+  .head.is-compact .brand-mark { width: var(--brand-width, 132px); height: 30px; }
+  .catalog-bar { top: 0; }
+  .hero { padding-top: 40px; }
+  .page-head { padding-top: 36px; }
+  .product-wrap { padding-top: 28px; }
+}
