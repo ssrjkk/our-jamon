@@ -1,13 +1,4 @@
-// Единственный источник правды о том, что уходит на GitHub Pages.
-//
-// Pages раньше собирался в режиме legacy из корня репозитория, то есть публиковалось
-// всё отслеживаемое: вместе с демо отдавались /shop/lib/orders.ts, /RELEASE.md и
-// /brand.zip. Этот скрипт берёт только витрину — страницы, robots и два корня
-// ассетов — и проверяет замыкание ссылок: картинка, не попавшая в артефакт, на живой
-// демо отвечает битым кадром, а не 404, который кто-то заметит.
-//
-// Запуск: node scripts/build-pages-artifact.mjs
-// Каталог назначения: demo-dist/ в корне репозитория, либо PAGES_ARTIFACT_DIR.
+// Publish only the agreed storefront, not the demo history or repository source.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -18,15 +9,10 @@ const out = process.env.PAGES_ARTIFACT_DIR
 const MANIFEST = '__pages-artifact.json';
 const OWNER = 'our-jamon-pages-artifact';
 
-// Страницы, которые отдаются как есть, и корни ассетов, на которые они ссылаются.
-const PAGES = ['index.html', '404.html', 'robots.txt'];
-const ASSET_DIRS = ['brand', 'img'];
-// Новая витрина публикуется рядом со старой, по адресу /site-v2/. В артефакт идёт
-// только рабочий набор: разметка, стили, исходник приложения, данные и ассеты.
-// Скрипты сборки, тесты и служебные файлы остаются в репозитории и на Pages не попадают.
-const SITE_V2 = 'site-v2';
-const SITE_V2_FILES = ['index.html', 'styles.css', 'app.js', 'data.js'];
-const SITE_V2_ASSETS = 'assets';
+const SOURCE = 'site-v2';
+const PAGES = ['index.html', 'styles.css', 'app.js', 'data.js', '404.html'];
+const PUBLIC_ROOT = 'https://ssrjkk.github.io/our-jamon/';
+const OLD_PUBLIC_ROOT = PUBLIC_ROOT + 'site-v2/';
 
 const ABSOLUTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
 const ASSET_FILE = /\.(?:webp|avif|jpe?g|png|svg|gif|ico|woff2?|css|js|webm|mp4)$/i;
@@ -78,102 +64,76 @@ fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, MANIFEST), JSON.stringify({ owner: OWNER, version: 1, partial: true, files: [] }));
 
 const files = [];
-const add = (rel) => {
-  const src = path.join(repo, rel);
-  if (!fs.existsSync(src)) {
-    console.error(`нет ${rel} — артефакт собирался бы без обязательной страницы`);
-    process.exit(1);
-  }
+const publish = (rel, content) => {
   const dst = path.join(out, rel);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
-  if (rel === path.join(SITE_V2, 'index.html') && process.env.V2_CHECKOUT_ORIGIN) {
-    const url = new URL(process.env.V2_CHECKOUT_ORIGIN);
-    if (url.protocol !== 'https:' || url.href !== url.origin + '/') throw new Error('V2_CHECKOUT_ORIGIN must be an HTTPS origin');
-    const html = fs.readFileSync(src, 'utf8');
-    fs.writeFileSync(dst, html.replace('data-checkout-host=""', `data-checkout-host="${url.origin}/"`));
-  } else {
-    fs.copyFileSync(src, dst);
-  }
+  fs.writeFileSync(dst, content);
   files.push({ path: rel.split(path.sep).join('/'), bytes: fs.statSync(dst).size });
 };
+const readSource = (rel) => fs.readFileSync(path.join(repo, SOURCE, rel));
 
-for (const page of PAGES) add(page);
-for (const dir of ASSET_DIRS) {
-  for (const entry of fs.readdirSync(path.join(repo, dir), { withFileTypes: true, recursive: true })) {
-    if (!entry.isFile()) continue;
-    add(path.join(entry.parentPath || path.join(repo, dir), entry.name).slice(repo.length + 1));
+for (const rel of PAGES) {
+  if (rel !== 'index.html') {
+    publish(rel, readSource(rel));
+    continue;
   }
+  let html = readSource(rel).toString('utf8').replaceAll(OLD_PUBLIC_ROOT, PUBLIC_ROOT);
+  if (process.env.V2_CHECKOUT_ORIGIN) {
+    const url = new URL(process.env.V2_CHECKOUT_ORIGIN);
+    if (url.protocol !== 'https:' || url.href !== url.origin + '/') {
+      throw new Error('V2_CHECKOUT_ORIGIN must be an HTTPS origin');
+    }
+    html = html.replace('data-checkout-host=""', `data-checkout-host="${url.origin}/"`);
+  }
+  publish(rel, html);
+}
+publish('robots.txt', fs.readFileSync(path.join(repo, 'robots.txt')));
+
+const assetsRoot = path.join(repo, SOURCE, 'assets');
+for (const entry of fs.readdirSync(assetsRoot, { withFileTypes: true, recursive: true })) {
+  if (!entry.isFile()) continue;
+  const abs = path.join(entry.parentPath || assetsRoot, entry.name);
+  const rel = path.relative(path.join(repo, SOURCE), abs);
+  // Code is admitted only for the one module imported by the storefront.
+  if (!/\.(?:webp|avif|jpe?g|png|svg|gif|ico|woff2?|webm|mp4)$/i.test(rel) &&
+      rel.split(path.sep).join('/') !== 'assets/checkout.js') continue;
+  publish(rel, fs.readFileSync(abs));
 }
 
-for (const rel of SITE_V2_FILES) add(path.join(SITE_V2, rel));
-const v2Assets = path.join(repo, SITE_V2, SITE_V2_ASSETS);
-if (!fs.existsSync(v2Assets)) {
-  console.error(`нет ${SITE_V2}/${SITE_V2_ASSETS} — витрина /site-v2/ осталась бы без картинок и шрифтов`);
-  process.exit(1);
-}
-for (const entry of fs.readdirSync(v2Assets, { withFileTypes: true, recursive: true })) {
-  if (!entry.isFile()) continue;
-  add(path.join(entry.parentPath || v2Assets, entry.name).slice(repo.length + 1));
-}
+// Keep previously shared links working, but do not publish a second shop.
+publish('site-v2/index.html', `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><link rel="canonical" href="${PUBLIC_ROOT}">
+<title>Наш Хамон — новый адрес витрины</title>
+<script>
+  const target = new URL('../', location.href);
+  target.search = location.search;
+  target.hash = location.hash;
+  location.replace(target.href);
+</script></head><body><a href="../">Открыть витрину «Наш Хамон»</a></body></html>`);
 
 const published = new Set(files.map((f) => f.path));
-// Список ссылок кладётся в манифест: гейт проверяет замыкание по нему, и свип живёт
-// в одном месте. Дублировать разбор разметки во втором файле — значит получать две
-// проверки, которые расходятся молча.
-const allRefs = new Set();
-const missing = [];
-for (const page of PAGES.filter((name) => name.endsWith('.html'))) {
-  const text = fs.readFileSync(path.join(out, page), 'utf8');
-  for (const ref of ссылки(text)) {
+const allRefs = new Set(['assets/checkout.js', 'assets/brand/og-card.jpg']);
+const broken = [];
+for (const rel of PAGES) {
+  const source = fs.readFileSync(path.join(out, rel), 'utf8');
+  // Assets must work under the GitHub project prefix (/our-jamon/).
+  for (const m of source.matchAll(/(?:src|href|srcset)="(\/(?!\/)[^"]*)"|url\((['"]?)(\/(?!\/)[^)'"]+)\2\)/g)) {
+    broken.push(`${rel} → ${m[1] || m[3]}`);
+  }
+  for (const ref of ссылки(source)) {
+    if (ref.startsWith('../')) broken.push(`${rel} → ${ref}`);
     allRefs.add(ref);
-    if (!published.has(ref)) missing.push(`${page} → ${ref}`);
   }
 }
-
-// Замыкание ссылок внутри site-v2 считается от его собственного корня: под /site-v2/
-// каждый путь обязан вести в /site-v2/assets/..., а не в корень сайта. Абсолютные
-// ссылки от корня ловим отдельно — нормализация их «починит» молча.
-const siteV2Refs = new Set();
-const rootRelative = [];
-for (const rel of SITE_V2_FILES) {
-  const text = fs.readFileSync(path.join(out, SITE_V2, rel), 'utf8');
-  for (const m of text.matchAll(/(?:src|href)="(\/(?!\/)[^"]*)"/g)) rootRelative.push(`${rel} → ${m[1]}`);
-  for (const m of text.matchAll(/url\((['"]?)(\/(?!\/)[^)'"]+)\1\)/g)) rootRelative.push(`${rel} → ${m[2]}`);
-  for (const ref of ссылки(text)) {
-    if (ref.startsWith('../')) {
-      rootRelative.push(`${rel} → ${ref}`);
-      continue;
-    }
-    const full = `${SITE_V2}/${ref}`;
-    siteV2Refs.add(full);
-    allRefs.add(full);
-    if (!published.has(full)) missing.push(`${SITE_V2}/${rel} → ${ref}`);
-  }
-}
-if (rootRelative.length) {
-  console.error(`site-v2 ссылается от корня сайта — под /site-v2/ это 404:\n  ${rootRelative.slice(0, 12).join('\n  ')}`);
-  console.error('Переведи ссылки на относительные (assets/...), чтобы подкаталог работал.');
-  process.exit(1);
-}
-if (missing.length) {
-  console.error(`в артефакт не попал ${missing.length} ассет(а), на демо это битая ссылка:\n  ${missing.slice(0, 12).join('\n  ')}`);
-  console.error('Добавь корень в ASSET_DIRS или положи файл в brand/ либо img/.');
-  process.exit(1);
+for (const ref of allRefs) if (!published.has(ref)) broken.push(ref);
+if (broken.length) {
+  throw new Error(`Битые ссылки в витрине Pages: ${broken.slice(0, 12).join(', ')}`);
 }
 
 const bytes = files.reduce((sum, f) => sum + f.bytes, 0);
 fs.writeFileSync(path.join(out, MANIFEST), JSON.stringify({
-  owner: OWNER,
-  version: 1,
-  files,
-  refs: [...allRefs].sort(),
-  siteV2: {
-    root: SITE_V2,
-    files: [...SITE_V2_FILES, `${SITE_V2_ASSETS}/`],
-    refs: [...siteV2Refs].sort(),
-  },
-  total: files.length,
-  bytes,
+  owner: OWNER, version: 1, storefront: 'root', files,
+  refs: [...allRefs].sort(), total: files.length, bytes,
 }, null, 2));
-const v2Count = files.filter((f) => f.path.startsWith(`${SITE_V2}/`)).length;
-console.log(`артефакт Pages: ${files.length} файлов (site-v2: ${v2Count}), ${allRefs.size} названных ассетов, ${(bytes / 1024).toFixed(0)} КБ в ${path.relative(repo, out)}`);
+console.log(`артефакт Pages: ${files.length} файлов, ${allRefs.size} ссылок на ассеты, одна витрина в корне`);
