@@ -1,5 +1,5 @@
 // Собирает site-v2/data.js из прайса движка (shop/lib/catalog.json).
-// Прайс — единственный источник названий, цен и фото; здесь ничего не редактируется.
+// Названия и цены приходят из прайса. Для проверенных фото поставщика используем артикул.
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -13,6 +13,13 @@ const target = join(here, '..', 'data.js');
 const assets = join(here, '..', 'assets');
 
 const catalog = JSON.parse(await readFile(source, 'utf8'));
+const supplierImages = JSON.parse(await readFile(join(here, 'supplier-images.json'), 'utf8'));
+for (const entry of [...catalog.products, ...catalog.previews]) {
+  if (!Object.hasOwn(supplierImages, entry.id)) continue;
+  const name = `official-${entry.id}.webp`;
+  if (!existsSync(join(assets, 'img', name))) throw new Error(`Нет фото поставщика: ${name}`);
+  entry.image = name;
+}
 
 const cleanImages = new Map(
   [
